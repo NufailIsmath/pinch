@@ -37,6 +37,8 @@ export const GeoSchema = z.object({
   city: z.string().max(120).optional(),
   region: z.string().max(120).optional(),
   country: z.string().max(120).optional(),
+  countryCode: z.string().regex(/^[A-Za-z]{2}$/).optional(),
+  currency: z.string().regex(/^[A-Za-z]{3}$/).optional(),
   timezone: z.string().max(64).optional(),
 });
 export type Geo = z.infer<typeof GeoSchema>;

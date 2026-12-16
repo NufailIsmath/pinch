@@ -23,7 +23,7 @@ type Turn = { id: number; query: string; status: 'loading' | 'done' | 'error'; r
 
 const SUGGESTIONS = [
   'Groceries with offers near me',
-  'Lunch deals under $10',
+  'Cheap lunch deals nearby',
   'Pizza offers tonight',
   'Coffee deals within 1 km',
   'Fashion sales this week',

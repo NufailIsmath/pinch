@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { parseIntent } from "./ai/intent.js";
+import { localCurrency } from "./lib/currency.js";
 import { checkDevice } from "./jobs/hunter.js";
 import { newId } from "./lib/id.js";
 import { offersFor, searchByIntent } from "./sources/offers.js";
@@ -21,7 +22,7 @@ api.post("/v1/assistant", async (c) => {
     .safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json(bad("text and location are required"), 400);
   const { text, location, radiusKm = 5 } = body.data;
-  const intent = await parseIntent(text, radiusKm);
+  const intent = await parseIntent(text, radiusKm, localCurrency(location));
   const offers = await searchByIntent(location, intent);
   const reply =
     offers.length === 0
@@ -34,7 +35,7 @@ api.post("/v1/assistant", async (c) => {
 api.get("/v1/feed", async (c) => {
   const q = c.req.query();
   const geo = GeoSchema.safeParse({
-    lat: Number(q.lat), lng: Number(q.lng), city: q.city, region: q.region, country: q.country, timezone: q.timezone,
+    lat: Number(q.lat), lng: Number(q.lng), city: q.city, region: q.region, country: q.country, countryCode: q.countryCode || undefined, currency: q.currency || undefined, timezone: q.timezone,
   });
   if (!geo.success) return c.json(bad("lat and lng are required"), 400);
   const radiusKm = Math.min(Math.max(Number(q.radiusKm) || 5, 0.5), 50);

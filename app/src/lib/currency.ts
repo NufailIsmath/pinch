@@ -1,0 +1,75 @@
+/**
+ * Local currency from location. ISO 3166-1 alpha-2 country -> ISO 4217 currency.
+ * Kept in sync with server/src/lib/currency.ts.
+ */
+const DATA =
+  "AD:EUR AE:AED AF:AFN AG:XCD AI:XCD AL:ALL AM:AMD AO:AOA AR:ARS AS:USD AT:EUR AU:AUD AW:AWG AX:EUR AZ:AZN " +
+  "BA:BAM BB:BBD BD:BDT BE:EUR BF:XOF BG:BGN BH:BHD BI:BIF BJ:XOF BL:EUR BM:BMD BN:BND BO:BOB BQ:USD BR:BRL BS:BSD " +
+  "BT:BTN BW:BWP BY:BYN BZ:BZD CA:CAD CD:CDF CF:XAF CG:XAF CH:CHF CI:XOF CK:NZD CL:CLP CM:XAF CN:CNY CO:COP CR:CRC " +
+  "CU:CUP CV:CVE CW:ANG CY:EUR CZ:CZK DE:EUR DJ:DJF DK:DKK DM:XCD DO:DOP DZ:DZD EC:USD EE:EUR EG:EGP ER:ERN ES:EUR " +
+  "ET:ETB FI:EUR FJ:FJD FK:FKP FM:USD FO:DKK FR:EUR GA:XAF GB:GBP GD:XCD GE:GEL GF:EUR GG:GBP GH:GHS GI:GIP GL:DKK " +
+  "GM:GMD GN:GNF GP:EUR GQ:XAF GR:EUR GT:GTQ GU:USD GW:XOF GY:GYD HK:HKD HN:HNL HR:EUR HT:HTG HU:HUF ID:IDR IE:EUR " +
+  "IL:ILS IM:GBP IN:INR IQ:IQD IR:IRR IS:ISK IT:EUR JE:GBP JM:JMD JO:JOD JP:JPY KE:KES KG:KGS KH:KHR KI:AUD KM:KMF " +
+  "KN:XCD KP:KPW KR:KRW KW:KWD KY:KYD KZ:KZT LA:LAK LB:LBP LC:XCD LI:CHF LK:LKR LR:LRD LS:LSL LT:EUR LU:EUR LV:EUR " +
+  "LY:LYD MA:MAD MC:EUR MD:MDL ME:EUR MF:EUR MG:MGA MH:USD MK:MKD ML:XOF MM:MMK MN:MNT MO:MOP MP:USD MQ:EUR MR:MRU " +
+  "MS:XCD MT:EUR MU:MUR MV:MVR MW:MWK MX:MXN MY:MYR MZ:MZN NA:NAD NC:XPF NE:XOF NG:NGN NI:NIO NL:EUR NO:NOK NP:NPR " +
+  "NR:AUD NZ:NZD OM:OMR PA:PAB PE:PEN PF:XPF PG:PGK PH:PHP PK:PKR PL:PLN PM:EUR PR:USD PS:ILS PT:EUR PW:USD PY:PYG " +
+  "QA:QAR RE:EUR RO:RON RS:RSD RU:RUB RW:RWF SA:SAR SB:SBD SC:SCR SD:SDG SE:SEK SG:SGD SI:EUR SK:EUR SL:SLE SM:EUR " +
+  "SN:XOF SO:SOS SR:SRD SS:SSP ST:STN SV:USD SX:ANG SY:SYP SZ:SZL TC:USD TD:XAF TG:XOF TH:THB TJ:TJS TL:USD TM:TMT " +
+  "TN:TND TO:TOP TR:TRY TT:TTD TV:AUD TW:TWD TZ:TZS UA:UAH UG:UGX US:USD UY:UYU UZ:UZS VA:EUR VC:XCD VE:VES VG:USD " +
+  "VI:USD VN:VND VU:VUV WS:WST XK:EUR YE:YER YT:EUR ZA:ZAR ZM:ZMW ZW:USD";
+
+const BY_COUNTRY = new Map(DATA.split(" ").map((p) => p.split(":") as [string, string]));
+
+let byName: Map<string, string> | null = null;
+/** Country name (as reverse geocoders return it, e.g. "Sri Lanka") -> alpha-2 code. */
+export function countryCodeFromName(name: string): string | null {
+  if (!byName) {
+    byName = new Map();
+    try {
+      const dn = new Intl.DisplayNames(["en"], { type: "region" });
+      for (const code of BY_COUNTRY.keys()) {
+        const n = dn.of(code);
+        if (n) byName.set(n.toLowerCase(), code);
+      }
+    } catch {
+      /* no ICU data: name lookup unavailable */
+    }
+    for (const [alias, code] of [["usa", "US"], ["united states of america", "US"], ["uk", "GB"], ["england", "GB"], ["uae", "AE"]] as const) {
+      byName.set(alias, code);
+    }
+  }
+  return byName.get(name.trim().toLowerCase()) ?? null;
+}
+
+export function currencyForCountry(code: string | null | undefined): string | null {
+  return code ? BY_COUNTRY.get(code.toUpperCase()) ?? null : null;
+}
+
+const ISO = /^[A-Z]{3}$/;
+
+/** Best guess at the shopper's currency: explicit > country code > country name. */
+export function localCurrency(geo: { currency?: string; countryCode?: string; country?: string }): string | null {
+  const explicit = geo.currency?.toUpperCase();
+  if (explicit && ISO.test(explicit)) return explicit;
+  return (
+    currencyForCountry(geo.countryCode) ??
+    (geo.country ? currencyForCountry(countryCodeFromName(geo.country)) : null)
+  );
+}
+
+export function countryCode(geo: { countryCode?: string; country?: string }): string | null {
+  if (geo.countryCode && /^[a-z]{2}$/i.test(geo.countryCode)) return geo.countryCode.toUpperCase();
+  return geo.country ? countryCodeFromName(geo.country) : null;
+}
+
+/** Region of the device locale ("en-LK" -> "LK"), used before the first location fix. */
+export function deviceRegion(): string | null {
+  try {
+    const loc = Intl.DateTimeFormat().resolvedOptions().locale;
+    const m = loc.match(/[-_]([A-Z]{2})(?:[-_]|$)/);
+    return m ? m[1] : null;
+  } catch {
+    return null;
+  }
+}

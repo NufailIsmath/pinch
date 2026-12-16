@@ -1,5 +1,6 @@
 import { discoverOffers, type RawOffer } from "../ai/discover.js";
 import { config } from "../config.js";
+import { localCurrency } from "../lib/currency.js";
 import { cellKey, distanceKm } from "../lib/geo.js";
 import { offerId } from "../lib/id.js";
 import { store } from "../store.js";
@@ -20,7 +21,8 @@ export function normalise(raw: RawOffer, origin: Geo): Offer {
     discountPercent: raw.discount_percent,
     price: raw.price,
     originalPrice: raw.original_price,
-    currency: raw.currency,
+    // Sources often omit the code ("Rs 450", "£5"); assume the shopper's local currency.
+    currency: raw.currency?.trim().toUpperCase() || (raw.price != null || raw.original_price != null ? localCurrency(origin) : null),
     promoCode: raw.promo_code,
     conditions: raw.conditions,
     validUntil: raw.valid_until,

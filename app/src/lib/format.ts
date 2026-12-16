@@ -1,3 +1,5 @@
+import { useApp } from '@/store/app';
+import { currencyForCountry, deviceRegion } from './currency';
 import type { Offer } from './types';
 
 export function daysLeft(o: Pick<Offer, 'validUntil'>): number | null {
@@ -17,12 +19,24 @@ export function expiryLabel(o: Pick<Offer, 'validUntil'>): string | null {
   return `Until ${new Date(`${o.validUntil}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
 }
 
-export function money(v: number | null, currency: string | null) {
+/** Currency where the user is right now (falls back to the phone's region). */
+export function localCurrency(): string {
+  return useApp.getState().location?.currency ?? currencyForCountry(deviceRegion()) ?? 'USD';
+}
+
+export function money(v: number | null, currency?: string | null) {
   if (v == null) return null;
+  const code = currency || localCurrency();
+  const whole = Number.isInteger(v) || v >= 1000;
   try {
-    return new Intl.NumberFormat(undefined, { style: 'currency', currency: currency ?? 'USD', maximumFractionDigits: 2 }).format(v);
+    return new Intl.NumberFormat(undefined, {
+      style: 'currency',
+      currency: code,
+      minimumFractionDigits: whole ? 0 : 2,
+      maximumFractionDigits: whole ? 0 : 2,
+    }).format(v);
   } catch {
-    return `${currency ?? ''} ${v.toFixed(2)}`.trim();
+    return `${code} ${whole ? Math.round(v).toLocaleString() : v.toFixed(2)}`;
   }
 }
 

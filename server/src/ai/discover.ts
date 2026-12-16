@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ai, FALLBACK, logAiError } from "./client.js";
 import { config } from "../config.js";
 import { describeArea } from "../lib/geo.js";
+import { countryCode, localCurrency } from "../lib/currency.js";
 import { CATEGORIES, SOURCE_TYPES, CategorySchema, SourceTypeSchema, type Category, type Geo } from "../types.js";
 
 /** Raw offer as reported by the discovery agent (before normalisation). */
@@ -98,6 +99,7 @@ export async function discoverOffers(req: DiscoveryRequest): Promise<RawOffer[]>
   if (!ai) return [];
   const today = new Date().toISOString().slice(0, 10);
   const area = describeArea(req.geo);
+  const cur = localCurrency(req.geo);
   const focus = req.keywords?.length ? ` Focus especially on: ${req.keywords.join(", ")}.` : "";
 
   const tools: Anthropic.Beta.Messages.BetaToolUnion[] = [
@@ -109,7 +111,7 @@ export async function discoverOffers(req: DiscoveryRequest): Promise<RawOffer[]>
         type: "approximate",
         city: req.geo.city ?? null,
         region: req.geo.region ?? null,
-        country: req.geo.country ?? null,
+        country: countryCode(req.geo),
         timezone: req.geo.timezone ?? null,
       },
     },
@@ -121,7 +123,8 @@ export async function discoverOffers(req: DiscoveryRequest): Promise<RawOffer[]>
       role: "user",
       content:
         `Today is ${today}. Find active ${req.category} promotions and offers within ~${req.radiusKm} km of ${area} ` +
-        `(coordinates ${req.geo.lat.toFixed(4)}, ${req.geo.lng.toFixed(4)}).${focus}`,
+        `(coordinates ${req.geo.lat.toFixed(4)}, ${req.geo.lng.toFixed(4)}).${focus}` +
+        (cur ? ` Prices there are usually in ${cur}; report the currency as an ISO 4217 code.` : ""),
     },
   ];
 

@@ -1,5 +1,6 @@
 import type { Category, Geo, SourceType } from "../types.js";
 import type { RawOffer } from "../ai/discover.js";
+import { demoPrice, localCurrency } from "../lib/currency.js";
 
 /**
  * Demo source: realistic, deterministic offers around any location.
@@ -68,6 +69,7 @@ function rng(seed: string) {
 
 export function demoOffers(geo: Geo, category: Category, radiusKm: number): RawOffer[] {
   const list = T[category] ?? [];
+  const currency = localCurrency(geo) ?? "USD";
   const r = rng(`${geo.lat.toFixed(2)}|${geo.lng.toFixed(2)}|${category}`);
   return list.map(([store, title, discount, pct, price, was, tags], i) => {
     const bearing = r() * 2 * Math.PI;
@@ -85,9 +87,9 @@ export function demoOffers(geo: Geo, category: Category, radiusKm: number): RawO
       category,
       discount_text: discount,
       discount_percent: pct,
-      price,
-      original_price: was,
-      currency: price ? "USD" : null,
+      price: demoPrice(price, currency),
+      original_price: demoPrice(was, currency),
+      currency: price ? currency : null,
       promo_code: r() > 0.7 ? `PINCH${Math.ceil(r() * 90 + 9)}` : null,
       conditions: r() > 0.5 ? "While stocks last. Selected branches." : null,
       valid_until: new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10),

@@ -10,11 +10,11 @@ Rules:
 - categories: pick 1-3 from: ${CATEGORIES.join(", ")}. "food"/"dinner"/"pizza" -> restaurants; "coffee" -> cafes; "medicine" -> pharmacy; "petrol"/"gas" -> fuel.
 - keywords: specific products, cuisines or brands mentioned (e.g. "pizza", "Nike", "milk"). Empty if none.
 - radiusKm: honour explicit distances; "near me"/"around here" = 3; walking = 1; default to the user's preferred radius.
-- maxPrice / minDiscountPercent: only if stated, else null.
+- maxPrice / minDiscountPercent: only if stated, else null. maxPrice is a plain number in the user's local currency.
 - when: "now" if they want it immediately (hungry, tonight), "this_week" if planning, else "today" or "any".
 - reply: one short, warm sentence (max 18 words) confirming what you're hunting for. No emojis. Never ask questions.`;
 
-export async function parseIntent(text: string, defaultRadiusKm: number): Promise<Intent> {
+export async function parseIntent(text: string, defaultRadiusKm: number, currency?: string | null): Promise<Intent> {
   if (!ai) return heuristicIntent(text, defaultRadiusKm);
   try {
     const res = await ai.beta.messages.parse({
@@ -23,7 +23,7 @@ export async function parseIntent(text: string, defaultRadiusKm: number): Promis
       ...FALLBACK,
       output_config: { effort: "low", format: betaZodOutputFormat(IntentSchema) },
       system: SYSTEM,
-      messages: [{ role: "user", content: `Preferred radius: ${defaultRadiusKm} km.\nRequest: ${text}` }],
+      messages: [{ role: "user", content: `Preferred radius: ${defaultRadiusKm} km.${currency ? `\nLocal currency: ${currency}.` : ""}\nRequest: ${text}` }],
     });
     if (res.stop_reason === "refusal" || !res.parsed_output) return heuristicIntent(text, defaultRadiusKm);
     const intent = res.parsed_output;
@@ -57,13 +57,13 @@ export function heuristicIntent(text: string, defaultRadiusKm: number): Intent {
   const keywords = Object.values(KEYWORDS).flat().filter((k) => t.includes(k) && !["food", "eat", "hungry"].includes(k));
   const km = t.match(/(\d+(?:\.\d+)?)\s*(km|kilomet)/);
   const pct = t.match(/(\d{1,2})\s*%/);
-  const price = t.match(/(?:under|below|less than)\s*\$?(\d+)/);
+  const price = t.match(/(?:under|below|less than|max)\s*(?:[a-z]{2,3}\.?\s?|[^\w\s]{1,2}\s?)?(\d+(?:[.,]\d+)?)/);
   const cats = categories.length ? categories.slice(0, 3) : (["restaurants", "groceries"] as Category[]);
   return {
     categories: cats,
     keywords: [...new Set(keywords)].slice(0, 5),
     radiusKm: km ? Number(km[1]) : /walk/.test(t) ? 1 : defaultRadiusKm,
-    maxPrice: price ? Number(price[1]) : null,
+    maxPrice: price ? Number(price[1].replace(",", ".")) : null,
     minDiscountPercent: pct ? Number(pct[1]) : null,
     when: /now|tonight|hungry|right away/.test(t) ? "now" : /week/.test(t) ? "this_week" : "today",
     reply: `On it — hunting ${cats.join(" & ")} deals near you.`,

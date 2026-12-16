@@ -30,7 +30,7 @@ async function request<T>(path: string, init?: RequestInit & { timeoutMs?: numbe
 }
 
 const geoQuery = (g: Geo) =>
-  Object.entries({ lat: g.lat, lng: g.lng, city: g.city, region: g.region, country: g.country, timezone: g.timezone })
+  Object.entries({ lat: g.lat, lng: g.lng, city: g.city, region: g.region, country: g.country, countryCode: g.countryCode, currency: g.currency, timezone: g.timezone })
     .filter(([, v]) => v != null && v !== '')
     .map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`)
     .join('&');

@@ -1,6 +1,7 @@
 import * as Location from 'expo-location';
 import { useCallback, useEffect, useState } from 'react';
 import { useApp } from '@/store/app';
+import { currencyForCountry, deviceRegion } from '@/lib/currency';
 import type { Geo } from '@/lib/types';
 
 type Status = 'idle' | 'locating' | 'ready' | 'denied' | 'error';
@@ -29,11 +30,15 @@ export function useLocation() {
           geo.city = place.city ?? place.subregion ?? place.district ?? undefined;
           geo.region = place.region ?? undefined;
           geo.country = place.country ?? undefined;
+          geo.countryCode = place.isoCountryCode?.toUpperCase() ?? undefined;
           geo.timezone = place.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
         }
       } catch {
         geo.timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
       }
+      // Currency follows where you are, not the phone's language settings.
+      geo.countryCode ??= location?.countryCode ?? deviceRegion() ?? undefined;
+      geo.currency = currencyForCountry(geo.countryCode) ?? undefined;
       setLocation(geo);
       setStatus('ready');
     } catch {

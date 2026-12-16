@@ -10,7 +10,7 @@ import { Screen } from '@/components/screen';
 import { Segmented } from '@/components/segmented';
 import { EmptyState } from '@/components/states';
 import { Text } from '@/components/text';
-import { daysLeft, money } from '@/lib/format';
+import { daysLeft, localCurrency, money } from '@/lib/format';
 import type { WatchItem } from '@/lib/types';
 import { useApp } from '@/store/app';
 import { categoryMeta, useTheme } from '@/theme';
@@ -50,7 +50,15 @@ export default function Saved() {
   const used = useApp((s) => s.used);
 
   const deals = useMemo(() => Object.values(saved).map((s) => s.offer).sort((a, b) => (daysLeft(a) ?? 99) - (daysLeft(b) ?? 99)), [saved]);
-  const totalSaved = used.reduce((sum, u) => sum + u.saved, 0);
+  const location = useApp((s) => s.location);
+  // Never add rupees to pounds: total per currency, lead with the local one.
+  const totals = useMemo(() => {
+    const local = location?.currency ?? localCurrency();
+    const by = new Map<string, number>();
+    for (const u of used) if (u.saved > 0) by.set(u.currency ?? local, (by.get(u.currency ?? local) ?? 0) + u.saved);
+    return [...by.entries()].sort(([a, x], [b, y]) => (a === local ? -1 : b === local ? 1 : y - x));
+  }, [used, location?.currency]);
+  const [lead, ...others] = totals;
 
   return (
     <Screen>
@@ -62,8 +70,11 @@ export default function Saved() {
         <View style={{ paddingHorizontal: 20 }}>
           <Card style={{ padding: 18, gap: 2 }}>
             <Text variant="overline" tone="tertiary">Saved with Pinch</Text>
-            <Text variant="hero" tone="accent">{totalSaved > 0 ? money(totalSaved, used[0]?.currency ?? 'USD') : used.length}</Text>
-            <Text variant="caption" tone="secondary">{totalSaved > 0 ? `across ${used.length} deal${used.length === 1 ? '' : 's'}` : `deal${used.length === 1 ? '' : 's'} used`}</Text>
+            <Text variant="hero" tone="accent">{lead ? money(lead[1], lead[0]) : used.length}</Text>
+            <Text variant="caption" tone="secondary">
+              {lead ? `across ${used.length} deal${used.length === 1 ? '' : 's'}` : `deal${used.length === 1 ? '' : 's'} used`}
+              {others.length ? `  ·  plus ${others.map(([c, v]) => money(v, c)).join(', ')} abroad` : ''}
+            </Text>
           </Card>
         </View>
       ) : null}
