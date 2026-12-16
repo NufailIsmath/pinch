@@ -23,4 +23,32 @@ export const config = {
   scanCron: process.env.SCAN_CRON ?? "17 */3 * * *",
   dataDir: process.env.DATA_DIR ?? "./data",
   maxSearchesPerDiscovery: num(process.env.MAX_SEARCHES_PER_DISCOVERY, 6),
+  /** How often due social accounts are checked (each account still waits SOCIAL_POLL_MINUTES). */
+  socialCron: process.env.SOCIAL_CRON ?? "*/20 * * * *",
+  /** Public URL of this server (used for OAuth redirects and the business page). */
+  publicUrl: (process.env.PUBLIC_URL ?? `http://localhost:${num(process.env.PORT, 8787)}`).replace(/\/$/, ""),
+  /** Bearer token for admin endpoints (following social accounts by hand). */
+  adminToken: process.env.ADMIN_TOKEN ?? "",
+  meta: {
+    appId: process.env.META_APP_ID ?? "",
+    appSecret: process.env.META_APP_SECRET ?? "",
+    graphVersion: process.env.META_GRAPH_VERSION ?? "v24.0",
+    /** Pinch's own Instagram professional account + its token, for Business Discovery. */
+    igUserId: process.env.META_IG_USER_ID ?? "",
+    igAccessToken: process.env.META_IG_ACCESS_TOKEN ?? "",
+    /** Set once the app is approved for Page Public Content Access. */
+    ppca: process.env.META_PPCA === "true",
+    webhookVerifyToken: process.env.META_WEBHOOK_VERIFY_TOKEN ?? "",
+    /** Minutes between polls of one social account. */
+    pollMinutes: num(process.env.SOCIAL_POLL_MINUTES, 60),
+    /** Ignore posts older than this. */
+    maxPostAgeDays: num(process.env.SOCIAL_MAX_POST_AGE_DAYS, 21),
+  },
+};
+
+export const socialEnabled = {
+  /** Merchants can connect their Pages / Instagram accounts. */
+  connect: Boolean(config.meta.appId && config.meta.appSecret),
+  /** Public Instagram business accounts can be read by username. */
+  discovery: Boolean(config.meta.igUserId && config.meta.igAccessToken),
 };

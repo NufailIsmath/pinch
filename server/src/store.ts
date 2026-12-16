@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { config } from "./config.js";
-import type { Category, Device, Offer } from "./types.js";
+import type { Category, Device, Offer, SocialAccount } from "./types.js";
 
 type CacheEntry = { offers: Offer[]; fetchedAt: number };
 
@@ -9,6 +9,7 @@ type Data = {
   devices: Record<string, Device>;
   /** key: `${cell}|${category}` */
   offerCache: Record<string, CacheEntry>;
+  social: Record<string, SocialAccount>;
 };
 
 /**
@@ -16,7 +17,7 @@ type Data = {
  * swap for Postgres (+ PostGIS) when scaling out.
  */
 class Store {
-  private data: Data = { devices: {}, offerCache: {} };
+  private data: Data = { devices: {}, offerCache: {}, social: {} };
   private file: string;
   private timer: NodeJS.Timeout | null = null;
 
@@ -25,7 +26,7 @@ class Store {
     this.file = join(dir, "store.json");
     if (existsSync(this.file)) {
       try {
-        this.data = JSON.parse(readFileSync(this.file, "utf8"));
+        this.data = { ...this.data, ...JSON.parse(readFileSync(this.file, "utf8")) };
       } catch {
         console.warn("[store] could not parse store.json, starting fresh");
       }
@@ -86,7 +87,36 @@ class Store {
       const hit = entry.offers.find((o) => o.id === id);
       if (hit) return hit;
     }
+    for (const acc of Object.values(this.data.social)) {
+      const hit = acc.offers.find((o) => o.id === id);
+      if (hit) return hit;
+    }
     return undefined;
+  }
+
+  getSocial(id: string): SocialAccount | undefined {
+    return this.data.social[id];
+  }
+
+  allSocial(): SocialAccount[] {
+    return Object.values(this.data.social);
+  }
+
+  putSocial(acc: SocialAccount) {
+    this.data.social[acc.id] = acc;
+    this.persist();
+    return acc;
+  }
+
+  patchSocial(id: string, patch: Partial<SocialAccount>) {
+    const cur = this.data.social[id];
+    if (!cur) return undefined;
+    return this.putSocial({ ...cur, ...patch, id });
+  }
+
+  removeSocial(id: string) {
+    delete this.data.social[id];
+    this.persist();
   }
 }
 

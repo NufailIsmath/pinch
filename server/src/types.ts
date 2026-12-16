@@ -62,6 +62,8 @@ export const OfferSchema = z.object({
   sourceUrl: z.string(),
   sourceType: SourceTypeSchema,
   imageUrl: z.string().nullable(),
+  /** Social account the offer was posted by, e.g. "@napolislice" (null for web finds). */
+  sourceAccount: z.string().nullable().default(null),
   lat: z.number().nullable(),
   lng: z.number().nullable(),
   distanceKm: z.number().nullable(),
@@ -111,4 +113,33 @@ export type Device = {
   alerts: Alert[];
   notifiedOfferIds: string[];
   updatedAt: string;
+};
+
+export type SocialPlatform = "instagram" | "facebook";
+
+/** An Instagram account or Facebook Page Pinch follows for offers. */
+export type SocialAccount = {
+  id: string; // `${platform}:${handle}`
+  platform: SocialPlatform;
+  /** Instagram username, or Facebook Page id. */
+  handle: string;
+  name: string;
+  category: Category | null;
+  lat: number | null;
+  lng: number | null;
+  address: string | null;
+  /** How Pinch learned about it. */
+  origin: "discovered" | "connected" | "manual";
+  /** Encrypted page access token when the business connected its account. */
+  token: string | null;
+  /** Instagram user id (connected accounts read their own media by id). */
+  igUserId: string | null;
+  /** Facebook user who connected it (for deauthorize / data deletion). */
+  ownerUserId: string | null;
+  status: "active" | "unavailable" | "needs_connection";
+  lastError: string | null;
+  lastPolledAt: number | null;
+  seenPostIds: string[];
+  offers: Offer[];
+  addedAt: string;
 };

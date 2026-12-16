@@ -27,6 +27,8 @@ export type Offer = {
   sourceUrl: string;
   sourceType: SourceType;
   imageUrl: string | null;
+  /** Account that posted it, e.g. "@napolislice", when read straight from Instagram / Facebook. */
+  sourceAccount?: string | null;
   lat: number | null;
   lng: number | null;
   distanceKm: number | null;

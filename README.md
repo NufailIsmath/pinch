@@ -61,6 +61,34 @@ pinch/
 - **Hunter** (`server/src/jobs/hunter.ts`): on a cron schedule it refreshes every active area, matches each device's watchlist and sends push notifications.
 - **Demo mode**: with no AI key set, the server returns realistic generated offers around any location, so the whole app can be tried immediately.
 
+### Instagram and Facebook
+
+Besides web search, Pinch reads stores' own posts straight from Meta's Graph API (`server/src/social/`).
+
+| Source | How Pinch reads it | What it needs |
+|---|---|---|
+| Any public Instagram **business or creator** account | Business Discovery, by username, through Pinch's own Instagram professional account | `META_IG_USER_ID` + `META_IG_ACCESS_TOKEN`, app approved for `instagram_basic` + `pages_read_engagement` (Advanced Access) |
+| A business's **own** Page and linked Instagram | The business taps "Connect with Facebook" on `/business`; Pinch stores an encrypted Page token | `META_APP_ID` + `META_APP_SECRET`, `PUBLIC_URL`, app approved for `pages_show_list`, `pages_read_engagement`, `instagram_basic` |
+| Any public Facebook Page | App token | Meta approval for **Page Public Content Access**, then `META_PPCA=true` |
+
+How it flows:
+1. **Pinch finds accounts automatically.** When discovery finds a store on the web, it also reports the store's Instagram username and Facebook Page, and Pinch starts following them. Admins can add accounts with `POST /v1/social/accounts`; businesses can connect their own.
+2. **Polling.** Every 20 minutes (`SOCIAL_CRON`), each followed account that hasn't been checked for an hour (`SOCIAL_POLL_MINUTES`) is read. Connected Pages also send a webhook when they post, so their offers appear within about a minute.
+3. **Filtering.** Each post is read once. Only recent posts (`SOCIAL_MAX_POST_AGE_DAYS`) that use promo wording, or are image-only flyers, are sent on.
+4. **Extraction.** Claude reads the caption **and the image** (many offers exist only on a poster) and returns structured offers: discount, price, code and end date resolved against the post date. Giveaways, hiring posts and expired deals are skipped. Without an AI key, a simple caption matcher handles the obvious cases.
+5. **Location.** Offers take the store's location from its Page or from discovery, and show in the feed with the real post photo and "Posted on Instagram · @handle". If the same deal was also found on the web, it is shown only once.
+
+Safety and compliance:
+- **Signing and encryption.** Every Graph call is signed with `appsecret_proof`, and Page tokens are encrypted at rest (AES-256-GCM).
+- **Webhooks.** Payloads are checked against `X-Hub-Signature-256`.
+- **Rate limits.** Pinch backs off when Meta's usage headers pass 75%.
+- **Meta's required callbacks:**
+  - `POST /v1/social/deauthorize` drops a business's tokens.
+  - `POST /v1/social/data-deletion` deletes everything it connected and returns a confirmation URL.
+- **Read-only.** Pinch only reads business content and never posts or messages.
+
+Not covered (Meta doesn't allow it): personal accounts, Stories, and searching Instagram by location.
+
 ## Getting started
 
 ### 1. Run the API
@@ -96,6 +124,18 @@ In development the app connects to `http://<your-computer>:8787` automatically. 
 | `CACHE_TTL_MINUTES` | `180` | How long an area's offers stay fresh |
 | `SCAN_CRON` | `17 */3 * * *` | Background hunter schedule |
 | `MAX_SEARCHES_PER_DISCOVERY` | `6` | Web searches per area/category sweep (cost control) |
+| `PUBLIC_URL` | `http://localhost:8787` | Public base URL (OAuth redirect, webhooks, business page) |
+| `META_APP_ID` / `META_APP_SECRET` | empty | Meta app: business connect, webhooks, request signing |
+| `META_GRAPH_VERSION` | `v24.0` | Graph API version; set it to the current one from Meta's changelog |
+| `META_IG_USER_ID` / `META_IG_ACCESS_TOKEN` | empty | Pinch's Instagram professional account, for Business Discovery |
+| `META_PPCA` | `false` | `true` once approved for Page Public Content Access |
+| `META_WEBHOOK_VERIFY_TOKEN` | empty | Must match the verify token in Meta's webhook settings |
+| `SOCIAL_CRON` / `SOCIAL_POLL_MINUTES` | `*/20 * * * *` / `60` | How often followed accounts are checked |
+| `SOCIAL_MAX_POST_AGE_DAYS` | `21` | Ignore older posts |
+| `TOKEN_SECRET` | the Meta app secret | Key for encrypting stored Page tokens |
+| `ADMIN_TOKEN` | empty | Bearer token for `/v1/social/accounts` |
+
+Meta app setup: add the products **Facebook Login for Business**, **Instagram** and **Webhooks**. Set the OAuth redirect to `PUBLIC_URL/v1/social/callback`, the Page webhook to `PUBLIC_URL/v1/social/webhook` (field `feed`), and the deauthorize and data-deletion URLs to the two routes above. Then submit for App Review and Business Verification for the permissions in the table above.
 
 ## Roadmap ideas
 
@@ -105,3 +145,4 @@ In development the app connects to `http://<your-computer>:8787` automatically. 
 - Receipt scanning to log savings automatically
 - Postgres + PostGIS in place of the JSON store when scaling past one instance
 - Direct integrations with merchant APIs and loyalty programmes
+- TikTok business accounts (Display API) once a merchant connects

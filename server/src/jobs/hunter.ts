@@ -1,6 +1,7 @@
 import cron from "node-cron";
 import { Expo, type ExpoPushMessage } from "expo-server-sdk";
-import { config } from "../config.js";
+import { config, socialEnabled } from "../config.js";
+import { pollDue } from "../social/ingest.js";
 import { cellKey } from "../lib/geo.js";
 import { newId } from "../lib/id.js";
 import { store } from "../store.js";
@@ -98,13 +99,28 @@ export async function runHunt() {
     for (const c of cats) {
       await refreshArea(device.location!, c, Math.max(device.radiusKm, 5)).catch((e) => console.warn("[hunter]", e));
     }
+    // Then read the stores' own Instagram / Facebook posts directly.
+    await pollDue({ geo: device.location!, radiusKm: Math.max(device.radiusKm, 5) }).catch((e) => console.warn("[hunter]", e));
   }
   let total = 0;
   for (const d of devices) total += (await checkDevice(d).catch(() => [])).length;
   console.log(`[hunter] sweep done, ${total} new alerts`);
 }
 
+/** Social accounts are cheap to check, so they run on their own, faster loop. */
+export async function runSocialSweep() {
+  const n = await pollDue();
+  if (!n) return;
+  let total = 0;
+  for (const d of store.allDevices()) total += (await checkDevice(d).catch(() => [])).length;
+  console.log(`[social] polled ${n} accounts, ${total} new alerts`);
+}
+
 export function startHunter() {
   cron.schedule(config.scanCron, () => void runHunt());
   console.log(`[hunter] scheduled (${config.scanCron})`);
+  if (socialEnabled.connect || socialEnabled.discovery) {
+    cron.schedule(config.socialCron, () => void runSocialSweep());
+    console.log(`[social] polling scheduled (${config.socialCron})`);
+  }
 }

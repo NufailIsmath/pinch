@@ -23,7 +23,7 @@ export function DealBadge({ text, size = 'md' }: { text: string; size?: 'sm' | '
 function MetaLine({ offer }: { offer: Offer }) {
   const exp = expiryLabel(offer);
   const urgent = (daysLeft(offer) ?? 99) <= 1;
-  const bits = [distance(offer.distanceKm), sourceLabel[offer.sourceType]].filter(Boolean).join(' · ');
+  const bits = [distance(offer.distanceKm), offer.sourceAccount?.startsWith('@') ? offer.sourceAccount : sourceLabel[offer.sourceType]].filter(Boolean).join(' · ');
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
       <Text variant="caption" tone="tertiary" numberOfLines={1} style={{ flexShrink: 1 }}>{bits}</Text>

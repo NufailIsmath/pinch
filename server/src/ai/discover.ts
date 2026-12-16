@@ -27,6 +27,9 @@ export const RawOfferSchema = z.object({
   latitude: z.number().nullable(),
   longitude: z.number().nullable(),
   tags: z.array(z.string()),
+  /** The store's social accounts, when seen. Pinch follows them for future offers. */
+  instagram_username: z.string().nullable().optional(),
+  facebook_page: z.string().nullable().optional(),
 });
 export type RawOffer = z.infer<typeof RawOfferSchema>;
 const ReportSchema = z.object({ offers: z.array(RawOfferSchema) });
@@ -52,6 +55,7 @@ const REPORT_TOOL: Anthropic.Beta.Messages.BetaTool = {
             "title", "description", "store_name", "store_address", "category", "discount_text",
             "discount_percent", "price", "original_price", "currency", "promo_code", "conditions",
             "valid_until", "source_url", "source_type", "image_url", "latitude", "longitude", "tags",
+            "instagram_username", "facebook_page",
           ],
           properties: {
             title: { type: "string", description: "Short, punchy offer title, e.g. '2-for-1 Large Pizzas'" },
@@ -73,6 +77,8 @@ const REPORT_TOOL: Anthropic.Beta.Messages.BetaTool = {
             latitude: nullable("number", "Store latitude if known"),
             longitude: nullable("number", "Store longitude if known"),
             tags: { type: "array", items: { type: "string" }, description: "e.g. ['vegan','weekend','delivery']" },
+            instagram_username: nullable("string", "The store's own Instagram username without @, if you saw it"),
+            facebook_page: nullable("string", "The store's Facebook Page username or numeric id (from facebook.com/<this>), if you saw it"),
           },
         },
       },
@@ -86,7 +92,8 @@ How to work:
 1. Use web_search to look across: store and restaurant websites, supermarket weekly flyers, deal/coupon aggregators, delivery apps' promo pages, bank/card partner offers, and social media posts (Instagram, Facebook, TikTok, X) from local businesses.
 2. Prefer offers that are specific (store + discount + terms) and local to the area given. Chain-wide offers are fine if the chain has a branch in the area.
 3. Verify: skip anything expired, undated posts older than ~30 days, vague "best prices" marketing, and anything you cannot tie to a source URL. Never invent offers, prices, codes or coordinates — use null when unknown.
-4. Finish by calling report_offers once with up to 12 offers, best first. Do not write a prose summary.`;
+4. Note each store's own Instagram username and Facebook Page when you come across them; Pinch follows those accounts directly afterwards.
+5. Finish by calling report_offers once with up to 12 offers, best first. Do not write a prose summary.`;
 
 export type DiscoveryRequest = {
   geo: Geo;

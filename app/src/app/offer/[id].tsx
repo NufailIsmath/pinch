@@ -147,7 +147,12 @@ export default function OfferDetail() {
           {offer.distanceKm != null ? (
             <InfoRow icon={{ sf: 'location', md: 'near_me' }} label={offer.storeAddress ?? 'Distance'} value={distance(offer.distanceKm) ?? undefined} onPress={() => openMaps(offer)} />
           ) : null}
-          <InfoRow icon={{ sf: 'link', md: 'link' }} label={`Found on ${sourceLabel[offer.sourceType]}`} onPress={() => void WebBrowser.openBrowserAsync(offer.sourceUrl)} />
+          <InfoRow
+            icon={{ sf: 'link', md: 'link' }}
+            label={offer.sourceAccount ? `Posted on ${sourceLabel[offer.sourceType]}` : `Found on ${sourceLabel[offer.sourceType]}`}
+            value={offer.sourceAccount ?? undefined}
+            onPress={() => void WebBrowser.openBrowserAsync(offer.sourceUrl)}
+          />
           <InfoRow
             icon={{ sf: watching ? 'bell.fill' : 'bell', md: 'notifications_none' }}
             label={watching ? `Watching ${offer.storeName}` : `Watch ${offer.storeName}`}
