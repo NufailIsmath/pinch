@@ -30,28 +30,28 @@ export default function Nearby() {
 
   return (
     <Screen refreshing={loading && offers.length > 0} onRefresh={reload}>
-      <View style={{ paddingHorizontal: 20 }}>
+      <View style={{ paddingHorizontal: 20, gap: 2 }}>
         <Text variant="hero">Nearby</Text>
-        <Text tone="secondary">Every live deal within {radiusKm} km{location?.city ? ` of ${location.city}` : ''}</Text>
+        <Text tone="secondary">{offers.length ? `${offers.length} deals` : 'Deals'} within {radiusKm} km{location?.city ? ` of ${location.city}` : ''}</Text>
       </View>
       <Segmented<Sort>
         value={sort}
         onChange={setSort}
         options={[
           { value: 'closest', label: 'Closest' },
-          { value: 'savings', label: 'Biggest savings' },
+          { value: 'savings', label: 'Best value' },
           { value: 'ending', label: 'Ending soon' },
         ]}
       />
       {!location ? (
-        <EmptyState emoji="📍" title="Location needed" body="Pinch needs your location to find deals around you." action="Enable location" onAction={locate} />
+        <EmptyState icon={{ sf: 'location', md: 'location_on' }} title="Location needed" body="Pinch needs your location to find deals around you." action="Enable location" onAction={locate} />
       ) : loading && !offers.length ? (
-        <View style={{ paddingHorizontal: 20, gap: 10 }}>{[0, 1, 2, 3].map((i) => <Skeleton key={i} />)}</View>
+        <View style={{ paddingHorizontal: 20, gap: 14 }}>{[0, 1, 2, 3].map((i) => <Skeleton key={i} />)}</View>
       ) : error && !offers.length ? (
-        <EmptyState emoji="📡" title="Can't reach Pinch" body={error} action="Try again" onAction={reload} />
+        <EmptyState icon={{ sf: 'wifi.slash', md: 'wifi_off' }} title="Can't reach Pinch" body={error} action="Try again" onAction={reload} />
       ) : (
-        <View style={{ paddingHorizontal: 20, gap: 10 }}>
-          {sorted.map((o) => <OfferRow key={o.id} offer={o} />)}
+        <View style={{ paddingHorizontal: 20 }}>
+          {sorted.map((o, i) => <OfferRow key={o.id} offer={o} divider={i < sorted.length - 1} />)}
         </View>
       )}
     </Screen>

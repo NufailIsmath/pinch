@@ -21,7 +21,7 @@ export function Screen({ children, refreshing, onRefresh, bottom = 110 }: Props)
       <ScrollView
         contentContainerStyle={{ paddingTop: insets.top + (Platform.OS === 'web' ? 84 : 8), paddingBottom: insets.bottom + bottom, gap: 18 }}
         showsVerticalScrollIndicator={false}
-        refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={t.accent} colors={[t.accent]} /> : undefined}
+        refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={t.textSecondary} colors={[t.ink]} /> : undefined}
         keyboardShouldPersistTaps="handled"
         {...(Platform.OS === 'ios' ? { contentInsetAdjustmentBehavior: 'never' as const } : {})}>
         {children}

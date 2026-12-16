@@ -33,7 +33,7 @@ Expo gives you real native Liquid Glass on iOS, a frosted-blur fallback on Andro
 - **Nearby.** Every live deal in your radius, sortable by Closest, Biggest savings or Ending soon.
 - **Offer detail.** One-tap promo code copy, directions in Apple or Google Maps, link to the original post, share, "Watch store" and "I used this".
 - **Savings tracker.** "I used this" adds up how much Pinch has saved you.
-- **Design.** Liquid Glass surfaces on iOS 26 (frosted glass elsewhere), a drifting colour backdrop, springy haptic taps, light and dark mode, and accessibility labels throughout.
+- **Design.** A quiet, three-tone system: ink and canvas (black and white, flipped in dark mode) do almost all the work, and one accent orange is reserved for deals and urgency so savings are what your eye lands on. No emoji: real store photos when a source has them, otherwise the discount itself set as bold type, plus SF Symbols / Material icons. Liquid Glass is used only on floating controls (tab bar, composer, overlay buttons), with springy haptic taps, light and dark mode, and accessibility labels throughout.
 
 ## Architecture
 

@@ -10,18 +10,16 @@ type Props = {
   children?: ReactNode;
   style?: StyleProp<ViewStyle>;
   radius?: number;
-  /** Responds to touch with the native liquid glass shimmer (iOS 26+). */
   interactive?: boolean;
   tint?: ColorValue;
   variant?: 'regular' | 'clear';
-  intensity?: number;
 };
 
 /**
- * Liquid Glass on iOS 26+, frosted blur everywhere else.
- * One component so every surface in the app looks consistent.
+ * Glass is for the control layer only (floating buttons, bars, composer) —
+ * as in Apple's HIG. Liquid Glass on iOS 26+, frosted blur elsewhere.
  */
-export function Glass({ children, style, radius = R.lg, interactive, tint, variant = 'regular', intensity = 40 }: Props) {
+export function Glass({ children, style, radius = R.pill, interactive, tint, variant = 'regular' }: Props) {
   const t = useTheme();
   const shape = { borderRadius: radius, overflow: 'hidden' as const };
 
@@ -33,24 +31,35 @@ export function Glass({ children, style, radius = R.lg, interactive, tint, varia
     );
   }
 
+  // Android/web: a solid frosted surface (real-time blur there is costly and needs extra setup).
+  if (Platform.OS !== 'ios') {
+    return (
+      <View style={[shape, { backgroundColor: tint ?? t.glass, borderWidth: StyleSheet.hairlineWidth, borderColor: t.glassStroke }, style]}>
+        {children}
+      </View>
+    );
+  }
+
   return (
     <View style={[shape, style]}>
       <BlurView
-        intensity={Platform.OS === 'android' ? intensity * 0.9 : intensity}
+        intensity={50}
         tint={t.scheme === 'dark' ? 'systemChromeMaterialDark' : 'systemChromeMaterialLight'}
-        blurMethod="dimezisBlurViewSdk31Plus"
         style={[StyleSheet.absoluteFill, { borderRadius: radius }]}
       />
       <View
         pointerEvents="none"
-        style={[
-          StyleSheet.absoluteFill,
-          { backgroundColor: tint ?? t.card, borderRadius: radius, borderWidth: StyleSheet.hairlineWidth * 2, borderColor: t.stroke },
-        ]}
+        style={[StyleSheet.absoluteFill, { backgroundColor: tint ?? t.glass, borderRadius: radius, borderWidth: StyleSheet.hairlineWidth, borderColor: t.glassStroke }]}
       />
       {children}
     </View>
   );
+}
+
+/** Solid content surface — the default container for content. */
+export function Card({ children, style, radius = R.lg }: { children?: ReactNode; style?: StyleProp<ViewStyle>; radius?: number }) {
+  const t = useTheme();
+  return <View style={[{ borderRadius: radius, backgroundColor: t.surface, overflow: 'hidden' }, style]}>{children}</View>;
 }
 
 export const hasLiquidGlass = LIQUID;

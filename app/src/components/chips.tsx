@@ -1,18 +1,20 @@
 import { ScrollView, View } from 'react-native';
+import type { AndroidSymbol, SFSymbol } from 'expo-symbols';
 import type { Category } from '@/lib/types';
 import { categoryMeta, radius, useTheme } from '@/theme';
-import { Glass } from './glass';
+import { Icon } from './icon';
 import { Tap } from './pressable';
 import { Text } from './text';
 
-export function Chip({ label, active, onPress, emoji }: { label: string; active?: boolean; onPress: () => void; emoji?: string }) {
+/** Filter pill: neutral fill, inverts to ink when selected. */
+export function Chip({ label, active, onPress, icon }: { label: string; active?: boolean; onPress: () => void; icon?: { sf: SFSymbol; md: AndroidSymbol } }) {
   const t = useTheme();
   return (
     <Tap onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: active }}>
-      <Glass radius={radius.pill} interactive tint={active ? t.accent : undefined} style={{ paddingHorizontal: 14, paddingVertical: 9, flexDirection: 'row', gap: 6, alignItems: 'center' }}>
-        {emoji ? <Text style={{ fontSize: 15 }}>{emoji}</Text> : null}
+      <View style={{ backgroundColor: active ? t.ink : t.fill, borderRadius: radius.pill, paddingHorizontal: 14, height: 36, flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+        {icon ? <Icon ios={icon.sf} android={icon.md} size={15} color={active ? t.canvas : t.text} /> : null}
         <Text variant="caption" tone={active ? 'inverse' : 'primary'} style={{ fontSize: 14, fontWeight: '600' }}>{label}</Text>
-      </Glass>
+      </View>
     </Tap>
   );
 }
@@ -20,11 +22,10 @@ export function Chip({ label, active, onPress, emoji }: { label: string; active?
 export function CategoryChips({ value, options, onChange }: { value: Category | 'all'; options: Category[]; onChange: (c: Category | 'all') => void }) {
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 20 }}>
-      <Chip label="For you" emoji="✨" active={value === 'all'} onPress={() => onChange('all')} />
+      <Chip label="For you" active={value === 'all'} onPress={() => onChange('all')} />
       {options.map((c) => (
-        <Chip key={c} label={categoryMeta[c].label} emoji={categoryMeta[c].emoji} active={value === c} onPress={() => onChange(c)} />
+        <Chip key={c} label={categoryMeta[c].label} icon={categoryMeta[c]} active={value === c} onPress={() => onChange(c)} />
       ))}
-      <View style={{ width: 4 }} />
     </ScrollView>
   );
 }

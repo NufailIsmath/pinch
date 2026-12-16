@@ -1,22 +1,44 @@
 import { Image } from 'expo-image';
-import { LinearGradient } from 'expo-linear-gradient';
-import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { View, type StyleProp, type ViewStyle } from 'react-native';
 import type { Offer } from '@/lib/types';
-import { categoryMeta } from '@/theme';
+import { categoryMeta, useTheme } from '@/theme';
+import { Icon } from './icon';
+import { Text } from './text';
 
-/** Offer image if the source had one, else a vivid category gradient with a big emoji. */
-export function OfferArt({ offer, style, emojiSize = 56 }: { offer: Offer; style?: StyleProp<ViewStyle>; emojiSize?: number }) {
+type Props = {
+  offer: Offer;
+  style?: StyleProp<ViewStyle>;
+  iconSize?: number;
+  /** Large surfaces with no photo show the deal itself as the visual. */
+  dealSize?: number;
+};
+
+/** Real photo from the source when available; otherwise typography or a quiet glyph. Never illustrations. */
+export function OfferArt({ offer, style, iconSize = 24, dealSize }: Props) {
+  const t = useTheme();
   const meta = categoryMeta[offer.category];
-  return (
-    <View style={[{ overflow: 'hidden' }, style]}>
-      <LinearGradient colors={meta.colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-      <View style={[StyleSheet.absoluteFill, { alignItems: 'flex-end', justifyContent: 'center', paddingRight: 18 }]}>
-        <Text style={{ fontSize: emojiSize, opacity: 0.95, transform: [{ rotate: '-12deg' }] }}>{meta.emoji}</Text>
+  if (offer.imageUrl) {
+    return (
+      <View style={[{ overflow: 'hidden', backgroundColor: t.fill }, style]}>
+        <Image source={{ uri: offer.imageUrl }} style={{ flex: 1 }} contentFit="cover" transition={200} />
       </View>
-      {offer.imageUrl ? (
-        <Image source={{ uri: offer.imageUrl }} style={StyleSheet.absoluteFill} contentFit="cover" transition={250} />
-      ) : null}
-      <LinearGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.45)']} style={StyleSheet.absoluteFill} />
+    );
+  }
+  if (dealSize) {
+    const len = offer.discountText.length;
+    const size = Math.round(dealSize * (len > 12 ? 0.55 : len > 8 ? 0.72 : 1));
+    return (
+      <View style={[{ overflow: 'hidden', backgroundColor: t.surface, padding: 18, justifyContent: 'space-between' }, style]}>
+        <Icon ios={meta.sf} android={meta.md} size={20} color={t.textTertiary} />
+        <Text tone="accent" numberOfLines={2} adjustsFontSizeToFit style={{ fontSize: size, lineHeight: size * 1.05, fontWeight: '800', letterSpacing: -size * 0.03 }}>
+          {offer.discountText}
+        </Text>
+      </View>
+    );
+  }
+  return (
+    <View style={[{ overflow: 'hidden', backgroundColor: t.surface, alignItems: 'center', justifyContent: 'center' }, style]}>
+      <Icon ios={meta.sf} android={meta.md} size={iconSize} color={t.textTertiary} weight="regular" />
     </View>
   );
 }

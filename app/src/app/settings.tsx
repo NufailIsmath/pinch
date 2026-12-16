@@ -1,55 +1,52 @@
 import { Platform, ScrollView, Switch, View } from 'react-native';
 import { Chip } from '@/components/chips';
-import { Glass } from '@/components/glass';
-import { Tap } from '@/components/pressable';
+import { Segmented } from '@/components/segmented';
 import { Text } from '@/components/text';
 import { API_URL } from '@/lib/api';
 import { CATEGORIES } from '@/lib/types';
 import { useApp } from '@/store/app';
-import { categoryMeta, radius, useTheme } from '@/theme';
+import { categoryMeta, useTheme } from '@/theme';
 
-const RADII = [1, 2, 5, 10, 20];
+const RADII = ['1', '2', '5', '10', '20'] as const;
 
 export default function Settings() {
   const t = useTheme();
   const { radiusKm, setRadius, interests, toggleInterest, expiryReminders, setExpiryReminders, location } = useApp();
   return (
-    <ScrollView style={{ backgroundColor: Platform.OS === 'android' ? t.background : 'transparent' }} contentContainerStyle={{ padding: 20, paddingTop: 28, gap: 22 }}>
-      <Text variant="title">Your Pinch</Text>
+    <ScrollView style={{ backgroundColor: Platform.OS === 'ios' ? 'transparent' : t.background }} contentContainerStyle={{ paddingVertical: 28, gap: 28 }}>
+      <Text variant="title" style={{ paddingHorizontal: 20 }}>Preferences</Text>
 
       <View style={{ gap: 10 }}>
-        <Text variant="headline">Search radius</Text>
-        <Text variant="caption" tone="secondary">How far Pinch hunts{location?.city ? ` around ${location.city}` : ''}.</Text>
-        <Glass radius={radius.pill} style={{ flexDirection: 'row', padding: 4 }}>
-          {RADII.map((r) => (
-            <Tap key={r} style={{ flex: 1 }} onPress={() => setRadius(r)} accessibilityLabel={`${r} kilometres`}>
-              <View style={{ paddingVertical: 10, borderRadius: radius.pill, alignItems: 'center', backgroundColor: radiusKm === r ? t.accent : 'transparent' }}>
-                <Text variant="caption" tone={radiusKm === r ? 'inverse' : 'primary'} style={{ fontWeight: '700', fontSize: 14 }}>{r} km</Text>
-              </View>
-            </Tap>
-          ))}
-        </Glass>
+        <View style={{ paddingHorizontal: 20 }}>
+          <Text variant="headline">Search distance</Text>
+          <Text variant="caption" tone="tertiary">How far Pinch looks{location?.city ? ` around ${location.city}` : ''}</Text>
+        </View>
+        <Segmented
+          value={String(radiusKm) as (typeof RADII)[number]}
+          onChange={(v) => setRadius(Number(v))}
+          options={RADII.map((r) => ({ value: r, label: `${r} km` }))}
+        />
       </View>
 
-      <View style={{ gap: 10 }}>
-        <Text variant="headline">What do you love saving on?</Text>
-        <Text variant="caption" tone="secondary">Shapes your feed and what Pinch scans in the background.</Text>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      <View style={{ gap: 10, paddingHorizontal: 20 }}>
+        <Text variant="headline">Interests</Text>
+        <Text variant="caption" tone="tertiary">Shapes your feed and what Pinch checks in the background</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
           {CATEGORIES.filter((c) => c !== 'other').map((c) => (
-            <Chip key={c} label={categoryMeta[c].label} emoji={categoryMeta[c].emoji} active={interests.includes(c)} onPress={() => toggleInterest(c)} />
+            <Chip key={c} label={categoryMeta[c].label} icon={categoryMeta[c]} active={interests.includes(c)} onPress={() => toggleInterest(c)} />
           ))}
         </View>
       </View>
 
-      <Glass radius={radius.lg} style={{ padding: 16, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      <View style={{ paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <View style={{ flex: 1 }}>
           <Text variant="headline">Expiry reminders</Text>
-          <Text variant="caption" tone="secondary">A nudge the day before a saved deal ends</Text>
+          <Text variant="caption" tone="tertiary">A reminder the day before a saved deal ends</Text>
         </View>
-        <Switch value={expiryReminders} onValueChange={setExpiryReminders} trackColor={{ true: t.accent }} />
-      </Glass>
+        <Switch value={expiryReminders} onValueChange={setExpiryReminders} trackColor={{ true: t.ink }} />
+      </View>
 
-      <Text variant="caption" tone="tertiary" style={{ textAlign: 'center' }}>Connected to {API_URL}</Text>
+      <Text variant="caption" tone="tertiary" style={{ textAlign: 'center' }}>{API_URL}</Text>
     </ScrollView>
   );
 }

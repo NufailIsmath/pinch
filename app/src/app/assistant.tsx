@@ -5,6 +5,7 @@ import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, TextInpu
 import Animated, { FadeIn, FadeInDown, FadeInUp } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Chip } from '@/components/chips';
+import { Button } from '@/components/button';
 import { Glass } from '@/components/glass';
 import { Icon } from '@/components/icon';
 import { MicOrb } from '@/components/mic-orb';
@@ -16,7 +17,7 @@ import { api } from '@/lib/api';
 import { rememberOffers } from '@/lib/offer-cache';
 import type { Intent, Offer } from '@/lib/types';
 import { useApp } from '@/store/app';
-import { categoryMeta, radius, useTheme } from '@/theme';
+import { categoryMeta, useTheme } from '@/theme';
 
 type Turn = { id: number; query: string; status: 'loading' | 'done' | 'error'; reply?: string; intent?: Intent; offers?: Offer[] };
 
@@ -30,24 +31,23 @@ const SUGGESTIONS = [
 ];
 
 function WatchSuggestion({ intent }: { intent: Intent }) {
-  const t = useTheme();
   const addWatch = useApp((s) => s.addWatch);
   const watchlist = useApp((s) => s.watchlist);
   const label = intent.keywords[0] ?? categoryMeta[intent.categories[0]].label;
   const kind = intent.keywords[0] ? 'product' : 'category';
   const already = watchlist.some((w) => w.label.toLowerCase() === label.toLowerCase());
   return (
-    <Tap
+    <Button
+      kind="secondary"
       disabled={already}
+      icon={already ? { sf: 'checkmark', md: 'check' } : { sf: 'bell', md: 'notifications_none' }}
+      label={already ? `Watching ${label}` : `Notify me about ${label} deals`}
+      style={{ alignSelf: 'flex-start', marginTop: 4 }}
       onPress={() => {
         addWatch({ kind, label, category: kind === 'category' ? intent.categories[0] : undefined });
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      }}>
-      <Glass radius={radius.pill} interactive style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 9 }}>
-        <Icon ios={already ? 'checkmark.circle.fill' : 'bell.badge.fill'} android={already ? 'check_circle' : 'notifications_active'} size={16} color={already ? t.savings : t.accent} />
-        <Text variant="caption" style={{ fontWeight: '700', fontSize: 13 }}>{already ? `Watching "${label}"` : `Alert me about new "${label}" deals`}</Text>
-      </Glass>
-    </Tap>
+      }}
+    />
   );
 }
 
@@ -101,27 +101,24 @@ export default function Assistant() {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <View style={{ flex: 1, backgroundColor: Platform.OS === 'android' ? t.background : 'transparent' }}>
+      <View style={{ flex: 1, backgroundColor: Platform.OS === 'ios' ? 'transparent' : t.background }}>
         <ScrollView ref={scroll} contentContainerStyle={{ padding: 20, paddingTop: 28, gap: 16 }} keyboardShouldPersistTaps="handled">
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Icon ios="sparkles" android="auto_awesome" size={22} color={t.accent} />
-            <Text variant="title">Ask Pinch</Text>
-          </View>
+          <Text variant="title">What are you looking for?</Text>
 
           {empty ? (
             <Animated.View entering={FadeIn} style={{ gap: 14 }}>
-              <Text tone="secondary">
-                Just say what you need — "I'm looking to buy groceries, get me places with offers" — and Pinch hunts the web and social media for you.
+              <Text tone="secondary" style={{ lineHeight: 21 }}>
+                Say it like you would to a friend. Pinch checks stores, flyers and social posts nearby and brings back the deals.
               </Text>
-              <Text variant="caption" tone="tertiary" style={{ textTransform: 'uppercase', letterSpacing: 1 }}>Try</Text>
+              <Text variant="overline" tone="tertiary" style={{ marginTop: 6 }}>Try</Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                 {SUGGESTIONS.map((s) => <Chip key={s} label={s} onPress={() => void ask(s)} />)}
               </View>
               {recent.length ? (
                 <>
-                  <Text variant="caption" tone="tertiary" style={{ textTransform: 'uppercase', letterSpacing: 1, marginTop: 6 }}>Recent</Text>
+                  <Text variant="overline" tone="tertiary" style={{ marginTop: 6 }}>Recent</Text>
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                    {recent.map((s) => <Chip key={s} label={s} emoji="🕘" onPress={() => void ask(s)} />)}
+                    {recent.map((s) => <Chip key={s} label={s} icon={{ sf: 'clock.arrow.circlepath', md: 'history' }} onPress={() => void ask(s)} />)}
                   </View>
                 </>
               ) : null}
@@ -130,25 +127,27 @@ export default function Assistant() {
 
           {turns.map((turn) => (
             <View key={turn.id} style={{ gap: 10 }}>
-              <Animated.View entering={FadeInUp.springify()} style={{ alignSelf: 'flex-end', maxWidth: '85%', backgroundColor: t.accent, borderRadius: 20, borderBottomRightRadius: 6, paddingHorizontal: 14, paddingVertical: 10 }}>
+              <Animated.View entering={FadeInUp.springify()} style={{ alignSelf: 'flex-end', maxWidth: '85%', backgroundColor: t.ink, borderRadius: 20, borderBottomRightRadius: 6, paddingHorizontal: 14, paddingVertical: 10 }}>
                 <Text tone="inverse">{turn.query}</Text>
               </Animated.View>
               {turn.status === 'loading' ? (
-                <Glass radius={20} style={{ alignSelf: 'flex-start', flexDirection: 'row', gap: 10, alignItems: 'center', paddingHorizontal: 14, paddingVertical: 12 }}>
-                  <ActivityIndicator color={t.accent} />
-                  <Text tone="secondary">Hunting deals across the web & socials…</Text>
-                </Glass>
+                <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center', paddingVertical: 6 }}>
+                  <ActivityIndicator color={t.textSecondary} />
+                  <Text tone="secondary">Checking stores and social posts nearby…</Text>
+                </View>
               ) : (
                 <Animated.View entering={FadeInDown.springify()} style={{ gap: 10 }}>
-                  <Glass radius={20} style={{ alignSelf: 'flex-start', maxWidth: '90%', paddingHorizontal: 14, paddingVertical: 10 }}>
-                    <Text>{turn.reply}</Text>
+                  <View>
+                    <Text style={{ fontSize: 16, lineHeight: 22 }}>{turn.reply}</Text>
                     {turn.offers ? (
-                      <Text variant="caption" tone="secondary" style={{ marginTop: 4 }}>
+                      <Text variant="caption" tone="tertiary" style={{ marginTop: 4 }}>
                         {turn.offers.length} deal{turn.offers.length === 1 ? '' : 's'} within {turn.intent?.radiusKm ?? radiusKm} km
                       </Text>
                     ) : null}
-                  </Glass>
-                  {turn.offers?.slice(0, 12).map((o) => <OfferRow key={o.id} offer={o} />)}
+                  </View>
+                  <View>
+                    {turn.offers?.slice(0, 12).map((o, i, arr) => <OfferRow key={o.id} offer={o} divider={i < arr.length - 1} />)}
+                  </View>
                   {turn.intent ? <WatchSuggestion intent={turn.intent} /> : null}
                 </Animated.View>
               )}
@@ -160,13 +159,13 @@ export default function Assistant() {
         <View style={{ paddingHorizontal: 16, paddingBottom: Math.max(insets.bottom, 12), paddingTop: 8, gap: 8 }}>
           {voice.listening || voice.error ? (
             <Animated.View entering={FadeIn} style={{ alignItems: 'center' }}>
-              <Text tone={voice.error ? 'accent' : 'secondary'} style={{ textAlign: 'center' }}>
+              <Text tone="secondary" style={{ textAlign: 'center' }}>
                 {voice.error ?? (voice.transcript || 'Listening… tell me what you need')}
               </Text>
             </Animated.View>
           ) : null}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <Glass radius={radius.pill} style={{ flex: 1, height: 54, flexDirection: 'row', alignItems: 'center', paddingLeft: 18, paddingRight: 6 }}>
+            <Glass style={{ flex: 1, height: 52, flexDirection: 'row', alignItems: 'center', paddingLeft: 18, paddingRight: 6 }}>
               <TextInput
                 value={text}
                 onChangeText={setText}
@@ -179,13 +178,13 @@ export default function Assistant() {
               />
               {text.trim() ? (
                 <Tap onPress={() => void ask(text)} accessibilityLabel="Send">
-                  <View style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: t.accent, alignItems: 'center', justifyContent: 'center' }}>
-                    <Icon ios="arrow.up" android="arrow_upward" size={20} color="#fff" />
+                  <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: t.ink, alignItems: 'center', justifyContent: 'center' }}>
+                    <Icon ios="arrow.up" android="arrow_upward" size={18} color={t.canvas} />
                   </View>
                 </Tap>
               ) : null}
             </Glass>
-            <MicOrb listening={voice.listening} size={54} onPress={() => (voice.listening ? voice.stop() : void voice.start())} />
+            <MicOrb listening={voice.listening} size={52} onPress={() => (voice.listening ? voice.stop() : void voice.start())} />
           </View>
         </View>
       </View>

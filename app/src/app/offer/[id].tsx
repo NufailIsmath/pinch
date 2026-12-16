@@ -1,55 +1,57 @@
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
+import type { AndroidSymbol, SFSymbol } from 'expo-symbols';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Platform, ScrollView, Share, View } from 'react-native';
-import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Backdrop } from '@/components/backdrop';
+import { Button } from '@/components/button';
 import { Glass } from '@/components/glass';
 import { Icon } from '@/components/icon';
 import { OfferArt } from '@/components/offer-art';
+import { DealBadge } from '@/components/offer-card';
 import { Tap } from '@/components/pressable';
 import { SaveButton } from '@/components/save-button';
 import { EmptyState } from '@/components/states';
 import { Text } from '@/components/text';
 import { api } from '@/lib/api';
-import { distance, expiryLabel, money } from '@/lib/format';
+import { daysLeft, distance, expiryLabel, money } from '@/lib/format';
 import { cachedOffer } from '@/lib/offer-cache';
 import type { Offer } from '@/lib/types';
 import { useApp } from '@/store/app';
-import { categoryMeta, radius, sourceMeta, useTheme } from '@/theme';
+import { categoryMeta, radius, sourceLabel, useTheme } from '@/theme';
 
 function openMaps(o: Offer) {
   const q = encodeURIComponent(o.storeAddress ? `${o.storeName}, ${o.storeAddress}` : o.storeName);
   const ll = o.lat != null && o.lng != null ? `${o.lat},${o.lng}` : null;
-  const url =
-    Platform.OS === 'ios'
-      ? `maps://?q=${q}${ll ? `&ll=${ll}` : ''}`
-      : ll
-        ? `geo:${ll}?q=${ll}(${q})`
-        : `geo:0,0?q=${q}`;
+  const url = Platform.OS === 'ios' ? `maps://?q=${q}${ll ? `&ll=${ll}` : ''}` : ll ? `geo:${ll}?q=${ll}(${q})` : `geo:0,0?q=${q}`;
   Linking.openURL(url).catch(() => Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${ll ?? q}`));
 }
 
-function Pill({ ios, android, label, color }: { ios: Parameters<typeof Icon>[0]['ios']; android: Parameters<typeof Icon>[0]['android']; label: string; color?: string }) {
+type Glyph = { sf: SFSymbol; md: AndroidSymbol };
+
+/** Grouped list row, iOS Settings style. */
+function InfoRow({ icon, label, value, accent, onPress, last }: { icon: Glyph; label: string; value?: string; accent?: boolean; onPress?: () => void; last?: boolean }) {
   const t = useTheme();
-  return (
-    <Glass radius={radius.pill} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8 }}>
-      <Icon ios={ios} android={android} size={14} color={color ?? t.textSecondary} />
-      <Text variant="caption" style={{ fontSize: 13, color: color ?? t.text }}>{label}</Text>
-    </Glass>
+  const body = (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, borderBottomWidth: last ? 0 : 0.5, borderBottomColor: t.hairline }}>
+      <Icon ios={icon.sf} android={icon.md} size={18} color={t.textSecondary} />
+      <Text style={{ flex: 1 }}>{label}</Text>
+      {value ? <Text tone={accent ? 'accent' : 'secondary'} style={accent ? { fontWeight: '600' } : undefined}>{value}</Text> : null}
+      {onPress ? <Icon ios="chevron.right" android="chevron_right" size={13} color={t.textTertiary} /> : null}
+    </View>
   );
+  return onPress ? <Tap onPress={onPress} scaleTo={0.99}>{body}</Tap> : body;
 }
 
-function Action({ ios, android, label, onPress, primary }: { ios: Parameters<typeof Icon>[0]['ios']; android: Parameters<typeof Icon>[0]['android']; label: string; onPress: () => void; primary?: boolean }) {
+function RoundButton({ icon, label, onPress }: { icon: Glyph; label: string; onPress: () => void }) {
   const t = useTheme();
   return (
-    <Tap onPress={onPress} style={{ flex: 1 }} accessibilityRole="button" accessibilityLabel={label}>
-      <Glass radius={radius.lg} interactive tint={primary ? t.accent : undefined} style={{ paddingVertical: 14, alignItems: 'center', gap: 6 }}>
-        <Icon ios={ios} android={android} size={22} color={primary ? '#fff' : t.text} />
-        <Text variant="caption" tone={primary ? 'inverse' : 'primary'} style={{ fontWeight: '700' }}>{label}</Text>
+    <Tap onPress={onPress} accessibilityLabel={label}>
+      <Glass interactive style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}>
+        <Icon ios={icon.sf} android={icon.md} size={17} color={t.text} />
       </Glass>
     </Tap>
   );
@@ -73,22 +75,16 @@ export default function OfferDetail() {
     api.offer(id).then(setOffer).catch(() => setFailed(true));
   }, [id, offer]);
 
-  const Back = (
-    <Tap onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} accessibilityLabel="Back">
-      <Glass radius={22} interactive style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-        <Icon ios="chevron.left" android="arrow_back" size={20} color="#fff" />
-      </Glass>
-    </Tap>
-  );
+  const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
   if (!offer) {
     return (
       <View style={{ flex: 1, justifyContent: 'center', paddingTop: insets.top }}>
         <Backdrop />
         {failed ? (
-          <EmptyState emoji="🫥" title="This deal has moved on" body="It may have expired or been removed by the store." action="Back" onAction={() => router.back()} />
+          <EmptyState icon={{ sf: 'clock.badge.xmark', md: 'event_busy' }} title="This deal has ended" body="It may have expired or been removed by the store." action="Go back" onAction={back} />
         ) : (
-          <ActivityIndicator color={t.accent} />
+          <ActivityIndicator color={t.textSecondary} />
         )}
       </View>
     );
@@ -98,6 +94,7 @@ export default function OfferDetail() {
   const price = money(offer.price, offer.currency);
   const was = money(offer.originalPrice, offer.currency);
   const exp = expiryLabel(offer);
+  const urgent = (daysLeft(offer) ?? 99) <= 1;
 
   const copy = async () => {
     if (!offer.promoCode) return;
@@ -108,103 +105,76 @@ export default function OfferDetail() {
   };
 
   const share = () =>
-    Share.share({
-      message: `${offer.discountText} at ${offer.storeName}: ${offer.title}${offer.promoCode ? ` (code ${offer.promoCode})` : ''}\n${offer.sourceUrl}\n\nFound with Pinch`,
-    });
+    Share.share({ message: `${offer.discountText} at ${offer.storeName}: ${offer.title}${offer.promoCode ? ` (code ${offer.promoCode})` : ''}\n${offer.sourceUrl}` });
 
   return (
     <View style={{ flex: 1 }}>
       <Backdrop />
-      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 40 }} showsVerticalScrollIndicator={false}>
-        <View>
-          <OfferArt offer={offer} style={{ height: 320 + insets.top }} emojiSize={140} />
-          <View style={{ position: 'absolute', top: insets.top + 8, left: 16, right: 16, flexDirection: 'row', justifyContent: 'space-between' }}>
-            {Back}
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              <Tap onPress={share} accessibilityLabel="Share deal">
-                <Glass radius={22} interactive style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-                  <Icon ios="square.and.arrow.up" android="share" size={19} color="#fff" />
-                </Glass>
-              </Tap>
-              <SaveButton offer={offer} size={44} />
-            </View>
+      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 110 }} showsVerticalScrollIndicator={false}>
+        <OfferArt
+          offer={offer}
+          style={{ height: (offer.imageUrl ? 280 : 210) + insets.top, paddingTop: insets.top + 64 }}
+          dealSize={64}
+        />
+
+        <View style={{ padding: 20, gap: 8 }}>
+          <Text variant="overline" tone="tertiary">{meta.label} · {offer.storeName}</Text>
+          <Text variant="hero" style={{ fontSize: 28, lineHeight: 33 }}>{offer.title}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4 }}>
+            {offer.imageUrl ? <DealBadge text={offer.discountText} /> : null}
+            {price ? <Text variant="title">{price}</Text> : null}
+            {was ? <Text tone="tertiary" style={{ textDecorationLine: 'line-through' }}>{was}</Text> : null}
           </View>
-          <View style={{ position: 'absolute', left: 20, bottom: 52 }}>
-            <View style={{ backgroundColor: t.accent, alignSelf: 'flex-start', borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 7 }}>
-              <Text variant="title" tone="inverse">{offer.discountText}</Text>
-            </View>
-          </View>
+          {offer.description ? <Text tone="secondary" style={{ lineHeight: 22, marginTop: 6 }}>{offer.description}</Text> : null}
         </View>
 
-        <Animated.View entering={FadeInDown.springify()} style={{ marginTop: -32, paddingHorizontal: 16, gap: 14 }}>
-          <Glass radius={radius.xl} style={{ padding: 20, gap: 10 }}>
-            <Text variant="caption" tone="accent" style={{ textTransform: 'uppercase', letterSpacing: 1, fontWeight: '700' }}>{meta.emoji} {meta.label}</Text>
-            <Text variant="title" style={{ fontSize: 26 }}>{offer.title}</Text>
-            <Text variant="headline" tone="secondary">{offer.storeName}</Text>
-            {offer.storeAddress ? <Text tone="tertiary">{offer.storeAddress}</Text> : null}
-            {price ? (
-              <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 10, marginTop: 4 }}>
-                <Text variant="hero" tone="savings">{price}</Text>
-                {was ? <Text variant="headline" tone="tertiary" style={{ textDecorationLine: 'line-through' }}>{was}</Text> : null}
-              </View>
-            ) : null}
-            {offer.description ? <Text tone="secondary" style={{ lineHeight: 21 }}>{offer.description}</Text> : null}
-          </Glass>
-
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            {offer.distanceKm != null ? <Pill ios="location.fill" android="near_me" label={`${distance(offer.distanceKm)} away`} /> : null}
-            {exp ? <Pill ios="clock.fill" android="schedule" label={exp} color={exp.startsWith('Ends') ? t.warning : undefined} /> : null}
-            <Pill ios="link" android="link" label={`via ${sourceMeta[offer.sourceType].label}`} color={sourceMeta[offer.sourceType].color} />
-          </View>
-
-          {offer.promoCode ? (
+        {offer.promoCode ? (
+          <View style={{ paddingHorizontal: 20, marginBottom: 8 }}>
             <Tap onPress={copy} scaleTo={0.98} accessibilityLabel={`Copy promo code ${offer.promoCode}`}>
-              <Glass radius={radius.lg} interactive style={{ padding: 16, flexDirection: 'row', alignItems: 'center', borderStyle: 'dashed', borderWidth: 1.5, borderColor: t.accent }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', padding: 16, borderRadius: radius.md, borderWidth: 1, borderStyle: 'dashed', borderColor: t.accent, backgroundColor: t.accentSoft }}>
                 <View style={{ flex: 1 }}>
                   <Text variant="caption" tone="secondary">Promo code</Text>
                   <Text variant="title" style={{ letterSpacing: 2 }}>{offer.promoCode}</Text>
                 </View>
-                <Icon ios={copied ? 'checkmark.circle.fill' : 'doc.on.doc.fill'} android={copied ? 'check_circle' : 'content_copy'} size={24} color={copied ? t.savings : t.accent} />
-                <Text variant="caption" style={{ marginLeft: 6, fontWeight: '700', color: copied ? t.savings : t.accent }}>{copied ? 'Copied' : 'Copy'}</Text>
-              </Glass>
+                <Text variant="headline" tone="accent">{copied ? 'Copied' : 'Copy'}</Text>
+              </View>
             </Tap>
-          ) : null}
-
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            <Action ios="arrow.triangle.turn.up.right.diamond.fill" android="directions" label="Directions" onPress={() => openMaps(offer)} primary />
-            <Action ios="safari.fill" android="open_in_new" label="View source" onPress={() => void WebBrowser.openBrowserAsync(offer.sourceUrl)} />
           </View>
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            <Action
-              ios={used ? 'checkmark.seal.fill' : 'checkmark.seal'}
-              android="verified"
-              label={used ? 'Used — nice!' : 'I used this'}
-              onPress={() => {
-                markUsed(offer);
-                void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-              }}
-            />
-            <Action
-              ios={watching ? 'bell.fill' : 'bell.badge'}
-              android="notifications_active"
-              label={watching ? 'Watching store' : 'Watch store'}
-              onPress={() => addWatch({ kind: 'store', label: offer.storeName, category: offer.category })}
-            />
-          </View>
+        ) : null}
 
-          {offer.conditions || offer.tags.length ? (
-            <Glass radius={radius.lg} style={{ padding: 16, gap: 8 }}>
-              <Text variant="headline">Good to know</Text>
-              {offer.conditions ? <Text tone="secondary">{offer.conditions}</Text> : null}
-              {offer.tags.length ? <Text variant="caption" tone="tertiary">{offer.tags.map((x) => `#${x}`).join('  ')}</Text> : null}
-            </Glass>
+        <View style={{ paddingHorizontal: 20 }}>
+          {exp ? <InfoRow icon={{ sf: 'clock', md: 'schedule' }} label="Valid" value={exp} accent={urgent} /> : null}
+          {offer.distanceKm != null ? (
+            <InfoRow icon={{ sf: 'location', md: 'near_me' }} label={offer.storeAddress ?? 'Distance'} value={distance(offer.distanceKm) ?? undefined} onPress={() => openMaps(offer)} />
           ) : null}
-
-          <Text variant="caption" tone="tertiary" style={{ textAlign: 'center', marginTop: 4 }}>
-            Found automatically by Pinch. Always confirm terms with the store.
-          </Text>
-        </Animated.View>
+          <InfoRow icon={{ sf: 'link', md: 'link' }} label={`Found on ${sourceLabel[offer.sourceType]}`} onPress={() => void WebBrowser.openBrowserAsync(offer.sourceUrl)} />
+          <InfoRow
+            icon={{ sf: watching ? 'bell.fill' : 'bell', md: 'notifications_none' }}
+            label={watching ? `Watching ${offer.storeName}` : `Watch ${offer.storeName}`}
+            onPress={watching ? undefined : () => addWatch({ kind: 'store', label: offer.storeName, category: offer.category })}
+          />
+          <InfoRow
+            icon={{ sf: used ? 'checkmark.circle.fill' : 'checkmark.circle', md: 'check_circle' }}
+            label={used ? 'Marked as used' : 'I used this deal'}
+            onPress={used ? undefined : () => { markUsed(offer); void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); }}
+            last
+          />
+          {offer.conditions ? <Text variant="caption" tone="tertiary" style={{ marginTop: 16, lineHeight: 18 }}>{offer.conditions}</Text> : null}
+          <Text variant="caption" tone="tertiary" style={{ marginTop: 8 }}>Found automatically. Check the terms with the store.</Text>
+        </View>
       </ScrollView>
+
+      {/* Floating controls */}
+      <View style={{ position: 'absolute', top: insets.top + 8, left: 16, right: 16, flexDirection: 'row', justifyContent: 'space-between' }}>
+        <RoundButton icon={{ sf: 'chevron.left', md: 'arrow_back' }} label="Back" onPress={back} />
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <RoundButton icon={{ sf: 'square.and.arrow.up', md: 'share' }} label="Share deal" onPress={share} />
+          <SaveButton offer={offer} size={40} floating />
+        </View>
+      </View>
+      <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingTop: 12, paddingBottom: insets.bottom + 16, backgroundColor: t.background, borderTopWidth: 0.5, borderTopColor: t.hairline }}>
+        <Button label="Get directions" icon={{ sf: 'arrow.triangle.turn.up.right.diamond', md: 'directions' }} onPress={() => openMaps(offer)} block />
+      </View>
     </View>
   );
 }

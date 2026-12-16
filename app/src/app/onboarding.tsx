@@ -1,25 +1,26 @@
-import { LinearGradient } from 'expo-linear-gradient';
 import * as Location from 'expo-location';
+import type { AndroidSymbol, SFSymbol } from 'expo-symbols';
 import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
-import Animated, { FadeInDown, FadeInUp } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Backdrop } from '@/components/backdrop';
+import { Button } from '@/components/button';
 import { Chip } from '@/components/chips';
-import { Glass } from '@/components/glass';
-import { Tap } from '@/components/pressable';
+import { Icon } from '@/components/icon';
 import { Text } from '@/components/text';
 import { CATEGORIES, type Category } from '@/lib/types';
 import { useApp } from '@/store/app';
-import { categoryMeta, radius } from '@/theme';
+import { categoryMeta, useTheme } from '@/theme';
 
-const FEATURES = [
-  { emoji: '🤖', title: 'Deals find you', body: 'Pinch scans stores, flyers and social media automatically — no searching.' },
-  { emoji: '🎙️', title: 'Just say it', body: '"Get me grocery offers nearby" — by voice or text.' },
-  { emoji: '🔔', title: 'Watch & get pinged', body: 'Follow stores, brands or products and get alerted when deals drop.' },
+const FEATURES: { icon: { sf: SFSymbol; md: AndroidSymbol }; title: string; body: string }[] = [
+  { icon: { sf: 'sparkle.magnifyingglass', md: 'travel_explore' }, title: 'Deals come to you', body: 'Pinch checks stores, flyers and social posts nearby, all the time.' },
+  { icon: { sf: 'mic', md: 'mic_none' }, title: 'Just ask', body: '“Grocery deals near me.” Say it or type it.' },
+  { icon: { sf: 'bell', md: 'notifications_none' }, title: 'Watch what you love', body: 'Get notified when a store, brand or product goes on offer.' },
 ];
 
 export default function Onboarding() {
+  const t = useTheme();
   const insets = useSafeAreaInsets();
   const complete = useApp((s) => s.completeOnboarding);
   const [step, setStep] = useState(0);
@@ -33,39 +34,37 @@ export default function Onboarding() {
   return (
     <View style={{ flex: 1 }}>
       <Backdrop />
-      <ScrollView contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 40, paddingBottom: insets.bottom + 24, paddingHorizontal: 24, gap: 24 }}>
-        <Animated.View entering={FadeInDown.springify()} style={{ gap: 10 }}>
-          <LinearGradient colors={['#FF3D71', '#7C5CFF']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ width: 72, height: 72, borderRadius: 22, alignItems: 'center', justifyContent: 'center' }}>
-            <Text style={{ fontSize: 38 }}>🤏</Text>
-          </LinearGradient>
-          <Text variant="hero" style={{ fontSize: 44 }}>Pinch</Text>
-          <Text variant="headline" tone="secondary">Every deal around you. Zero searching.</Text>
+      <ScrollView contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 56, paddingBottom: insets.bottom + 24, paddingHorizontal: 24, gap: 36 }}>
+        <Animated.View entering={FadeInDown.duration(500)} style={{ gap: 8 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+            <Text variant="hero" style={{ fontSize: 40 }}>pinch</Text>
+            <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: t.accent, marginTop: 14 }} />
+          </View>
+          <Text variant="title" tone="secondary" style={{ fontWeight: '500' }}>Every deal around you.{'\n'}No searching.</Text>
         </Animated.View>
 
         {step === 0 ? (
-          <View style={{ gap: 12 }}>
+          <View style={{ gap: 28 }}>
             {FEATURES.map((f, i) => (
-              <Animated.View key={f.title} entering={FadeInUp.delay(150 + i * 120).springify()}>
-                <Glass radius={radius.lg} style={{ padding: 16, flexDirection: 'row', gap: 14, alignItems: 'center' }}>
-                  <Text style={{ fontSize: 32 }}>{f.emoji}</Text>
-                  <View style={{ flex: 1 }}>
-                    <Text variant="headline">{f.title}</Text>
-                    <Text tone="secondary">{f.body}</Text>
-                  </View>
-                </Glass>
+              <Animated.View key={f.title} entering={FadeIn.delay(200 + i * 120)} style={{ flexDirection: 'row', gap: 16 }}>
+                <Icon ios={f.icon.sf} android={f.icon.md} size={24} color={t.text} />
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text variant="headline">{f.title}</Text>
+                  <Text tone="secondary" style={{ lineHeight: 21 }}>{f.body}</Text>
+                </View>
               </Animated.View>
             ))}
           </View>
         ) : (
-          <Animated.View entering={FadeInUp.springify()} style={{ gap: 12 }}>
-            <Text variant="title">What do you want deals on?</Text>
-            <Text tone="secondary">Pick a few — you can change this anytime.</Text>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          <Animated.View entering={FadeIn} style={{ gap: 14 }}>
+            <Text variant="title">What do you shop for?</Text>
+            <Text tone="secondary">Pick a few. You can change these later.</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
               {CATEGORIES.filter((c) => c !== 'other').map((c) => (
                 <Chip
                   key={c}
                   label={categoryMeta[c].label}
-                  emoji={categoryMeta[c].emoji}
+                  icon={categoryMeta[c]}
                   active={picked.includes(c)}
                   onPress={() => setPicked((p) => (p.includes(c) ? p.filter((x) => x !== c) : [...p, c]))}
                 />
@@ -75,16 +74,10 @@ export default function Onboarding() {
         )}
 
         <View style={{ flex: 1 }} />
-        <Tap onPress={() => (step === 0 ? setStep(1) : void finish())} disabled={step === 1 && !picked.length}>
-          <LinearGradient colors={['#FF3D71', '#FF6B9A']} style={{ borderRadius: radius.pill, paddingVertical: 17, alignItems: 'center', opacity: step === 1 && !picked.length ? 0.5 : 1 }}>
-            <Text variant="headline" tone="inverse">{step === 0 ? 'Get started' : 'Start finding deals'}</Text>
-          </LinearGradient>
-        </Tap>
-        {step === 1 ? (
-          <Text variant="caption" tone="tertiary" style={{ textAlign: 'center' }}>
-            Next, allow location so Pinch can hunt around you.
-          </Text>
-        ) : null}
+        <View style={{ gap: 12 }}>
+          <Button block label={step === 0 ? 'Continue' : 'Start finding deals'} disabled={step === 1 && !picked.length} onPress={() => (step === 0 ? setStep(1) : void finish())} />
+          {step === 1 ? <Text variant="caption" tone="tertiary" style={{ textAlign: 'center' }}>Next, allow location so Pinch can look around you.</Text> : null}
+        </View>
       </ScrollView>
     </View>
   );

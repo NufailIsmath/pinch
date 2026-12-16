@@ -1,16 +1,16 @@
-import { SymbolView, type SymbolViewProps } from 'expo-symbols';
+import { SymbolView, type AndroidSymbol, type SFSymbol } from 'expo-symbols';
 import type { ColorValue } from 'react-native';
 
 type Props = {
-  ios: Extract<SymbolViewProps['name'], string>;
-  android: NonNullable<Exclude<SymbolViewProps['name'], string>['android']>;
+  ios: SFSymbol;
+  android: AndroidSymbol;
   size?: number;
   color: ColorValue;
-  weight?: 'regular' | 'semibold' | 'bold';
+  weight?: 'regular' | 'medium' | 'semibold';
 };
 
-/** SF Symbols on iOS, Material Symbols on Android. */
-export function Icon({ ios, android, size = 20, color, weight = 'semibold' }: Props) {
+/** SF Symbols on iOS, Material Symbols on Android. The only iconography in the app. */
+export function Icon({ ios, android, size = 20, color, weight = 'medium' }: Props) {
   return (
     <SymbolView
       name={{ ios, android, web: android }}

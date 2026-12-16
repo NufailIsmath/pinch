@@ -1,7 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
-import { Glass } from '@/components/glass';
 import { Tap } from '@/components/pressable';
 import { Screen } from '@/components/screen';
 import { EmptyState } from '@/components/states';
@@ -10,7 +9,7 @@ import { api } from '@/lib/api';
 import { timeAgo } from '@/lib/format';
 import type { Alert } from '@/lib/types';
 import { useApp } from '@/store/app';
-import { radius, useTheme } from '@/theme';
+import { useTheme } from '@/theme';
 
 export default function Alerts() {
   const t = useTheme();
@@ -32,42 +31,37 @@ export default function Alerts() {
     }
   }, [deviceId]);
 
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load]),
-  );
+  useFocusEffect(useCallback(() => void load(), [load]));
 
   return (
     <Screen refreshing={loading} onRefresh={load}>
       <View style={{ paddingHorizontal: 20 }}>
         <Text variant="hero">Alerts</Text>
-        <Text tone="secondary">New deals Pinch found for your watchlist</Text>
       </View>
       {alerts.length === 0 ? (
         <EmptyState
-          emoji="🔔"
-          title={watchCount ? 'All quiet for now' : 'Nothing to watch yet'}
-          body={
-            watchCount
-              ? 'Pinch is scanning the web and social media for your watchlist. New deals land here and on your lock screen.'
-              : 'Add stores, brands or products to your watchlist and Pinch will alert you when they go on offer.'
-          }
+          icon={{ sf: 'bell', md: 'notifications_none' }}
+          title={watchCount ? 'Nothing new yet' : 'No alerts yet'}
+          body={watchCount ? "Pinch is checking your watchlist. New deals will show up here and on your lock screen." : 'Watch a store, brand or product and Pinch will tell you when it goes on offer.'}
           action={watchCount ? undefined : 'Add to watchlist'}
           onAction={watchCount ? undefined : () => router.push('/watch-add')}
         />
       ) : (
-        <View style={{ paddingHorizontal: 20, gap: 10 }}>
-          {alerts.map((a) => (
+        <View style={{ paddingHorizontal: 20 }}>
+          {alerts.map((a, i) => (
             <Tap key={a.id} scaleTo={0.98} onPress={() => router.push({ pathname: '/offer/[id]', params: { id: a.offerId } })}>
-              <Glass radius={radius.lg} style={{ padding: 14, flexDirection: 'row', gap: 12, alignItems: 'center' }}>
-                <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: a.read ? 'transparent' : t.accent }} />
+              <View style={{ flexDirection: 'row', gap: 12, paddingVertical: 14, borderBottomWidth: i < alerts.length - 1 ? 0.5 : 0, borderBottomColor: t.hairline }}>
+                <View style={{ width: 8, paddingTop: 7 }}>
+                  {!a.read ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: t.accent }} /> : null}
+                </View>
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text variant="headline">{a.title}</Text>
+                  <View style={{ flexDirection: 'row' }}>
+                    <Text variant="headline" style={{ flex: 1 }} numberOfLines={1}>{a.title}</Text>
+                    <Text variant="caption" tone="tertiary">{timeAgo(a.createdAt)}</Text>
+                  </View>
                   <Text tone="secondary" numberOfLines={2}>{a.body}</Text>
                 </View>
-                <Text variant="caption" tone="tertiary">{timeAgo(a.createdAt)}</Text>
-              </Glass>
+              </View>
             </Tap>
           ))}
         </View>

@@ -7,10 +7,10 @@ export default function TabsLayout() {
   const t = useTheme();
   const savedCount = useApp((s) => Object.keys(s.saved).length);
   return (
-    <NativeTabs tintColor={t.accent} minimizeBehavior="onScrollDown" labelStyle={{ selected: { color: t.accent } }}>
+    <NativeTabs tintColor={t.ink} minimizeBehavior="onScrollDown" labelStyle={{ selected: { color: t.ink } }}>
       <NativeTabs.Trigger name="index">
         <NativeTabs.Trigger.Label>Discover</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf={{ default: 'sparkles', selected: 'sparkles' }} md="auto_awesome" />
+        <NativeTabs.Trigger.Icon sf={{ default: 'house', selected: 'house.fill' }} md="home" />
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="nearby">
         <NativeTabs.Trigger.Label>Nearby</NativeTabs.Trigger.Label>
