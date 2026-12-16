@@ -12,11 +12,29 @@ if (existsSync(".env")) {
 
 const num = (v: string | undefined, d: number) => (v && !Number.isNaN(Number(v)) ? Number(v) : d);
 
+function aiProvider(): "anthropic" | "gemini" | null {
+  const hasClaude = Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
+  const hasGemini = Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY);
+  const wanted = process.env.AI_PROVIDER?.toLowerCase();
+  if (wanted === "gemini") return hasGemini ? "gemini" : null;
+  if (wanted === "anthropic" || wanted === "claude") return hasClaude ? "anthropic" : null;
+  return hasClaude ? "anthropic" : hasGemini ? "gemini" : null;
+}
+
 export const config = {
   port: num(process.env.PORT, 8787),
+  /** "anthropic" or "gemini". Defaults to whichever has a key (Claude when both do). */
+  aiProvider: aiProvider(),
   /** When no AI key is configured the server serves realistic demo offers. */
-  aiEnabled: Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN),
+  aiEnabled: aiProvider() !== null,
   model: process.env.AI_MODEL ?? "claude-opus-5-5",
+  gemini: {
+    apiKey: process.env.GEMINI_API_KEY ?? process.env.GOOGLE_API_KEY ?? "",
+    /** "-latest" alias follows Google's current Flash model, which has a free tier. */
+    model: process.env.GEMINI_MODEL ?? "gemini-flash-latest",
+    /** Stay under the free tier's requests-per-minute limit. */
+    rpm: num(process.env.GEMINI_RPM, 8),
+  },
   /** How long a discovered set of offers for an area/category stays fresh. */
   cacheTtlMinutes: num(process.env.CACHE_TTL_MINUTES, 180),
   /** Cron expression for the background deal hunter. */

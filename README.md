@@ -59,6 +59,11 @@ pinch/
 - **Discovery agent** (`server/src/ai/discover.ts`): an AI model with live web search, scoped to the user's area. It checks each offer (it must be current, specific to a store, and have a source URL; nothing is invented) and returns a strictly validated list.
 - **Area cache** (`server/src/sources/offers.ts`): users within about 5 km share results. Cached results are served instantly and refreshed in the background when stale.
 - **Hunter** (`server/src/jobs/hunter.ts`): on a cron schedule it refreshes every active area, matches each device's watchlist and sends push notifications.
+- **AI providers**: Claude (`ANTHROPIC_API_KEY`) or Gemini (`GEMINI_API_KEY`, free tier works). The same three jobs run on either one: understanding requests, live discovery, and reading social posts.
+  - **Discovery.** Gemini uses Google Search grounding. Answers that weren't grounded in a search are thrown away, and links the model can't back up are replaced by the page Google returned.
+  - **Request limits.** Every Gemini call goes through one queue that stays under `GEMINI_RPM` and waits out 429s. When the free daily quota runs out, Pinch keeps serving cached offers and uses its built-in keyword matcher until the quota resets.
+  - **Free-tier privacy.** Google may use free-tier prompts and responses to improve its products, so switch to a paid key before handling real users' data.
+  - **Tip.** On the free tier, `SCAN_CRON="17 */6 * * *"` and fewer default categories make the daily quota go further.
 - **Demo mode**: with no AI key set, the server returns realistic generated offers around any location, so the whole app can be tried immediately.
 
 ### Instagram and Facebook
@@ -120,7 +125,10 @@ In development the app connects to `http://<your-computer>:8787` automatically. 
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | empty (demo mode) | Turns on live web and social discovery |
+| `GEMINI_API_KEY` | empty | Live discovery with Google Gemini (free tier works) |
+| `ANTHROPIC_API_KEY` | empty | Live discovery with Claude |
+| `AI_PROVIDER` | whichever key is set (Claude if both) | `gemini` or `anthropic` |
+| `GEMINI_MODEL` / `GEMINI_RPM` | `gemini-flash-latest` / `8` | Gemini model, and a requests-per-minute cap to stay inside the free tier |
 | `CACHE_TTL_MINUTES` | `180` | How long an area's offers stay fresh |
 | `SCAN_CRON` | `17 */3 * * *` | Background hunter schedule |
 | `MAX_SEARCHES_PER_DISCOVERY` | `6` | Web searches per area/category sweep (cost control) |

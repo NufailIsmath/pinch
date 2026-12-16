@@ -13,7 +13,7 @@ export const api = new Hono();
 
 const bad = (msg: string) => ({ error: msg });
 
-api.get("/health", (c) => c.json({ ok: true, mode: config.aiEnabled ? "live" : "demo" }));
+api.get("/health", (c) => c.json({ ok: true, mode: config.aiEnabled ? "live" : "demo", provider: config.aiProvider }));
 
 /** Natural-language / voice assistant: "find me grocery deals" -> offers. */
 api.post("/v1/assistant", async (c) => {

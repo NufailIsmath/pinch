@@ -1,5 +1,6 @@
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { ai, FALLBACK, logAiError } from "./client.js";
+import { gemini, geminiJson, logGeminiError, ThinkingLevel } from "./gemini.js";
 import { config } from "../config.js";
 import { CATEGORIES, IntentSchema, type Category, type Intent } from "../types.js";
 
@@ -15,6 +16,18 @@ Rules:
 - reply: one short, warm sentence (max 18 words) confirming what you're hunting for. No emojis. Never ask questions.`;
 
 export async function parseIntent(text: string, defaultRadiusKm: number, currency?: string | null): Promise<Intent> {
+  const prompt = `Preferred radius: ${defaultRadiusKm} km.${currency ? `\nLocal currency: ${currency}.` : ""}\nRequest: ${text}`;
+  if (gemini) {
+    try {
+      const intent = await geminiJson(IntentSchema, { system: SYSTEM, parts: [{ text: prompt }], thinking: ThinkingLevel.LOW });
+      if (!intent) return heuristicIntent(text, defaultRadiusKm);
+      if (intent.categories.length === 0) intent.categories = ["other"];
+      return intent;
+    } catch (err) {
+      logGeminiError("intent", err);
+      return heuristicIntent(text, defaultRadiusKm);
+    }
+  }
   if (!ai) return heuristicIntent(text, defaultRadiusKm);
   try {
     const res = await ai.beta.messages.parse({
@@ -23,7 +36,7 @@ export async function parseIntent(text: string, defaultRadiusKm: number, currenc
       ...FALLBACK,
       output_config: { effort: "low", format: betaZodOutputFormat(IntentSchema) },
       system: SYSTEM,
-      messages: [{ role: "user", content: `Preferred radius: ${defaultRadiusKm} km.${currency ? `\nLocal currency: ${currency}.` : ""}\nRequest: ${text}` }],
+      messages: [{ role: "user", content: prompt }],
     });
     if (res.stop_reason === "refusal" || !res.parsed_output) return heuristicIntent(text, defaultRadiusKm);
     const intent = res.parsed_output;

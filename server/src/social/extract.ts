@@ -1,7 +1,9 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
+import type { Part } from "@google/genai";
 import { ai, FALLBACK, logAiError } from "../ai/client.js";
+import { gemini, geminiJson, imagePart, logGeminiError, ThinkingLevel } from "../ai/gemini.js";
 import type { RawOffer } from "../ai/discover.js";
 import { config } from "../config.js";
 import { CATEGORIES, CategorySchema, type SocialAccount } from "../types.js";
@@ -60,13 +62,7 @@ Rules:
 const MAX_IMAGES = 8;
 
 async function extractWithAi(account: SocialAccount, posts: SocialPost[]): Promise<ExtractedOffer[]> {
-  const content: Anthropic.Beta.Messages.BetaContentBlockParam[] = [
-    {
-      type: "text",
-      text: `Business: ${account.name} (${account.platform} ${account.platform === "instagram" ? "@" : ""}${account.handle})` +
-        `${account.category ? `, usually ${account.category}` : ""}${account.address ? `, ${account.address}` : ""}.`,
-    },
-  ];
+  const content: Anthropic.Beta.Messages.BetaContentBlockParam[] = [{ type: "text", text: header(account) }];
   let images = 0;
   posts.forEach((p, i) => {
     content.push({ type: "text", text: `Post ${i} (posted ${p.postedAt.slice(0, 10)}):\n${p.text.slice(0, 2200) || "(no caption)"}` });
@@ -86,6 +82,29 @@ async function extractWithAi(account: SocialAccount, posts: SocialPost[]): Promi
   });
   if (res.stop_reason === "refusal" || !res.parsed_output) return [];
   return res.parsed_output.offers.filter((o) => o.post_index >= 0 && o.post_index < posts.length);
+}
+
+function header(account: SocialAccount) {
+  return `Business: ${account.name} (${account.platform} ${account.platform === "instagram" ? "@" : ""}${account.handle})` +
+    `${account.category ? `, usually ${account.category}` : ""}${account.address ? `, ${account.address}` : ""}.`;
+}
+
+async function extractWithGemini(account: SocialAccount, posts: SocialPost[]): Promise<ExtractedOffer[] | null> {
+  const parts: Part[] = [{ text: header(account) }];
+  let images = 0;
+  for (const [i, p] of posts.entries()) {
+    parts.push({ text: `Post ${i} (posted ${p.postedAt.slice(0, 10)}):\n${p.text.slice(0, 2200) || "(no caption)"}` });
+    if (p.imageUrl && images < MAX_IMAGES) {
+      const img = await imagePart(p.imageUrl);
+      if (img) {
+        images++;
+        parts.push(img);
+      }
+    }
+  }
+  const res = await geminiJson(Extracted, { system: SYSTEM, parts, thinking: ThinkingLevel.LOW });
+  // null = quota or outage; let the caller use the caption heuristic instead.
+  return res ? res.offers.filter((o) => o.post_index >= 0 && o.post_index < posts.length) : null;
 }
 
 /** No AI key: catch the obvious cases from the caption alone. */
@@ -125,9 +144,14 @@ export async function extractOffers(account: SocialAccount, posts: SocialPost[])
   if (!posts.length) return [];
   let found: ExtractedOffer[];
   try {
-    found = ai ? await extractWithAi(account, posts) : extractHeuristic(posts);
+    found = gemini
+      ? ((await extractWithGemini(account, posts)) ?? extractHeuristic(posts))
+      : ai
+        ? await extractWithAi(account, posts)
+        : extractHeuristic(posts);
   } catch (err) {
-    logAiError("social-extract", err);
+    if (gemini) logGeminiError("social-extract", err);
+    else logAiError("social-extract", err);
     found = extractHeuristic(posts);
   }
   return found.map((o) => {

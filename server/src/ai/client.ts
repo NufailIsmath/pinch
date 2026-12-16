@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { config } from "../config.js";
 
-export const ai = config.aiEnabled ? new Anthropic({ maxRetries: 3, timeout: 5 * 60_000 }) : null;
+export const ai = config.aiProvider === "anthropic" ? new Anthropic({ maxRetries: 3, timeout: 5 * 60_000 }) : null;
 
 /** Server-side fallback: if the primary model declines, the API re-runs on a suitable model. */
 export const FALLBACK: { betas: Anthropic.AnthropicBeta[]; fallbacks: "default" } = {

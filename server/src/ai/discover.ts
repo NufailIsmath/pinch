@@ -1,6 +1,8 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
+import { ApiError } from "@google/genai";
 import { ai, FALLBACK, logAiError } from "./client.js";
+import { extractJson, gemini, geminiGenerate, geminiJson, logGeminiError, ThinkingLevel, toGeminiSchema, type GeminiResult } from "./gemini.js";
 import { config } from "../config.js";
 import { describeArea } from "../lib/geo.js";
 import { countryCode, localCurrency } from "../lib/currency.js";
@@ -86,14 +88,22 @@ const REPORT_TOOL: Anthropic.Beta.Messages.BetaTool = {
   },
 };
 
-const SYSTEM = `You are Pinch's deal hunter. Your job is to automatically find real, currently-active promotions near a user so they never have to search manually.
+const HUNTER_BRIEF = `You are Pinch's deal hunter. Your job is to automatically find real, currently-active promotions near a user so they never have to search manually.
 
 How to work:
-1. Use web_search to look across: store and restaurant websites, supermarket weekly flyers, deal/coupon aggregators, delivery apps' promo pages, bank/card partner offers, and social media posts (Instagram, Facebook, TikTok, X) from local businesses.
+1. Search the web across: store and restaurant websites, supermarket weekly flyers, deal/coupon aggregators, delivery apps' promo pages, bank/card partner offers, and social media posts (Instagram, Facebook, TikTok, X) from local businesses.
 2. Prefer offers that are specific (store + discount + terms) and local to the area given. Chain-wide offers are fine if the chain has a branch in the area.
 3. Verify: skip anything expired, undated posts older than ~30 days, vague "best prices" marketing, and anything you cannot tie to a source URL. Never invent offers, prices, codes or coordinates — use null when unknown.
-4. Note each store's own Instagram username and Facebook Page when you come across them; Pinch follows those accounts directly afterwards.
+4. Note each store's own Instagram username and Facebook Page when you come across them; Pinch follows those accounts directly afterwards.`;
+
+const SYSTEM = `${HUNTER_BRIEF}
 5. Finish by calling report_offers once with up to 12 offers, best first. Do not write a prose summary.`;
+
+const GEMINI_SYSTEM = `${HUNTER_BRIEF}
+5. Use Google Search for every claim. Answer with JSON only: {"offers": [...]}, up to 12 offers, best first. Each offer has the fields
+title, description, store_name, store_address, category (one of ${CATEGORIES.join(", ")}), discount_text, discount_percent, price, original_price,
+currency (ISO 4217), promo_code, conditions, valid_until (YYYY-MM-DD), source_url, source_type (one of ${SOURCE_TYPES.join(", ")}), image_url,
+latitude, longitude, tags (array of strings), instagram_username, facebook_page. Use null for anything unknown.`;
 
 export type DiscoveryRequest = {
   geo: Geo;
@@ -102,12 +112,21 @@ export type DiscoveryRequest = {
   radiusKm: number;
 };
 
-export async function discoverOffers(req: DiscoveryRequest): Promise<RawOffer[]> {
-  if (!ai) return [];
+function brief(req: DiscoveryRequest) {
   const today = new Date().toISOString().slice(0, 10);
   const area = describeArea(req.geo);
   const cur = localCurrency(req.geo);
   const focus = req.keywords?.length ? ` Focus especially on: ${req.keywords.join(", ")}.` : "";
+  return (
+    `Today is ${today}. Find active ${req.category} promotions and offers within ~${req.radiusKm} km of ${area} ` +
+    `(coordinates ${req.geo.lat.toFixed(4)}, ${req.geo.lng.toFixed(4)}).${focus}` +
+    (cur ? ` Prices there are usually in ${cur}; report the currency as an ISO 4217 code.` : "")
+  );
+}
+
+export async function discoverOffers(req: DiscoveryRequest): Promise<RawOffer[]> {
+  if (gemini) return discoverWithGemini(req);
+  if (!ai) return [];
 
   const tools: Anthropic.Beta.Messages.BetaToolUnion[] = [
     {
@@ -125,15 +144,7 @@ export async function discoverOffers(req: DiscoveryRequest): Promise<RawOffer[]>
     REPORT_TOOL,
   ];
 
-  const messages: Anthropic.Beta.Messages.BetaMessageParam[] = [
-    {
-      role: "user",
-      content:
-        `Today is ${today}. Find active ${req.category} promotions and offers within ~${req.radiusKm} km of ${area} ` +
-        `(coordinates ${req.geo.lat.toFixed(4)}, ${req.geo.lng.toFixed(4)}).${focus}` +
-        (cur ? ` Prices there are usually in ${cur}; report the currency as an ISO 4217 code.` : ""),
-    },
-  ];
+  const messages: Anthropic.Beta.Messages.BetaMessageParam[] = [{ role: "user", content: brief(req) }];
 
   let container: string | undefined;
   try {
@@ -180,4 +191,65 @@ export async function discoverOffers(req: DiscoveryRequest): Promise<RawOffer[]>
     logAiError("discover", err);
   }
   return [];
+}
+
+/* ---------- Gemini ---------- */
+
+/** Some Gemini models can't combine Google Search with a response schema; remember once we learn that. */
+let searchWithSchema = true;
+
+/** Keep offers one by one, so a single malformed item doesn't sink the batch. */
+export function validOffers(data: unknown, sources: { uri: string }[]): RawOffer[] {
+  const list = (data as { offers?: unknown[] } | null)?.offers;
+  if (!Array.isArray(list)) return [];
+  const out: RawOffer[] = [];
+  for (const item of list) {
+    const o = RawOfferSchema.safeParse(item);
+    if (!o.success) continue;
+    // A link the model can't back up gets replaced by the page Google Search actually returned.
+    if (!/^https?:\/\//.test(o.data.source_url) && sources[0]) o.data.source_url = sources[0].uri;
+    if (!/^https?:\/\//.test(o.data.source_url)) continue;
+    if (o.data.image_url && !/^https?:\/\//.test(o.data.image_url)) o.data.image_url = null;
+    out.push(o.data);
+  }
+  return out.slice(0, 12);
+}
+
+async function discoverWithGemini(req: DiscoveryRequest): Promise<RawOffer[]> {
+  const parts = [{ text: brief(req) }];
+  try {
+    let res: GeminiResult | null = null;
+    if (searchWithSchema) {
+      try {
+        res = await geminiGenerate({ system: GEMINI_SYSTEM, parts, search: true, schema: toGeminiSchema(ReportSchema), thinking: ThinkingLevel.LOW });
+      } catch (err) {
+        const unsupported = err instanceof ApiError && err.status === 400 && /mime|schema|json|tool|not supported|unsupported/i.test(err.message) && !/api.?key/i.test(err.message);
+        if (!unsupported) throw err;
+        searchWithSchema = false;
+        console.warn("[discover] this Gemini model can't mix search and JSON schema; using two steps");
+      }
+    }
+    if (!searchWithSchema) {
+      res = await geminiGenerate({ system: GEMINI_SYSTEM, parts, search: true, thinking: ThinkingLevel.LOW });
+    }
+    if (!res) return [];
+    // Nothing was searched: the answer would come from memory, so it can't be trusted as "live".
+    if (!res.sources.length) {
+      console.warn("[discover] Gemini answered without searching; discarding");
+      return [];
+    }
+    let data = extractJson(res.text);
+    if (!data && res.text.trim()) {
+      // Second step: structure the grounded answer (no search, cheap).
+      data = await geminiJson(ReportSchema, {
+        system: "Convert the deal list you are given into JSON matching the schema. Copy facts exactly; use null for anything missing. Do not add offers.",
+        parts: [{ text: res.text }],
+        thinking: ThinkingLevel.MINIMAL,
+      });
+    }
+    return validOffers(data, res.sources);
+  } catch (err) {
+    logGeminiError("discover", err);
+    return [];
+  }
 }
