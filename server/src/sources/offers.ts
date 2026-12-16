@@ -1,6 +1,7 @@
 import { discoverOffers, type RawOffer } from "../ai/discover.js";
 import { config } from "../config.js";
 import { localCurrency } from "../lib/currency.js";
+import { normaliseHours } from "../lib/hours.js";
 import { cellKey, distanceKm } from "../lib/geo.js";
 import { offerId } from "../lib/id.js";
 import { store } from "../store.js";
@@ -31,6 +32,7 @@ export function normalise(raw: RawOffer, origin: Geo, sourceAccount: string | nu
     sourceType: raw.source_type,
     imageUrl: raw.image_url,
     sourceAccount,
+    hours: normaliseHours(raw.opening_hours),
     lat: raw.latitude,
     lng: raw.longitude,
     distanceKm: dist == null ? null : Math.round(dist * 10) / 10,
@@ -96,7 +98,7 @@ async function refresh(geo: Geo, category: Category, radiusKm: number, keywords?
 /** Every store discovery finds becomes a social account Pinch keeps checking directly. */
 function learnAccounts(raw: RawOffer[], category: Category) {
   for (const r of raw) {
-    const base = { name: r.store_name, category: r.category ?? category, lat: r.latitude, lng: r.longitude, address: r.store_address, origin: "discovered" as const };
+    const base = { name: r.store_name, category: r.category ?? category, lat: r.latitude, lng: r.longitude, address: r.store_address, hours: normaliseHours(r.opening_hours), origin: "discovered" as const };
     const ig = r.instagram_username?.trim().replace(/^@/, "");
     const fb = r.facebook_page?.trim().replace(/^.*facebook\.com\//, "").replace(/[/?].*$/, "");
     if (ig && /^[A-Za-z0-9._]{1,30}$/.test(ig)) follow({ ...base, platform: "instagram", handle: ig });

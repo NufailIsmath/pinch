@@ -64,6 +64,8 @@ export const OfferSchema = z.object({
   imageUrl: z.string().nullable(),
   /** Social account the offer was posted by, e.g. "@napolislice" (null for web finds). */
   sourceAccount: z.string().nullable().default(null),
+  /** Opening hours, Monday first: "HH:MM-HH:MM[,…]" or "closed". Null when unknown. */
+  hours: z.array(z.string()).nullable().default(null),
   lat: z.number().nullable(),
   lng: z.number().nullable(),
   distanceKm: z.number().nullable(),
@@ -128,6 +130,8 @@ export type SocialAccount = {
   lat: number | null;
   lng: number | null;
   address: string | null;
+  /** From the Facebook Page, when it lists them. */
+  hours?: string[] | null;
   /** How Pinch learned about it. */
   origin: "discovered" | "connected" | "manual";
   /** Encrypted page access token when the business connected its account. */

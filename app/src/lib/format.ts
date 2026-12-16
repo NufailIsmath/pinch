@@ -32,6 +32,7 @@ export function money(v: number | null, currency?: string | null) {
     return new Intl.NumberFormat(undefined, {
       style: 'currency',
       currency: code,
+      currencyDisplay: 'narrowSymbol',
       minimumFractionDigits: whole ? 0 : 2,
       maximumFractionDigits: whole ? 0 : 2,
     }).format(v);

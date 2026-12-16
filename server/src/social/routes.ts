@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { Hono } from "hono";
 import { z } from "zod";
 import { config, socialEnabled } from "../config.js";
+import { fromFacebookHours } from "../lib/hours.js";
 import { store } from "../store.js";
 import { CategorySchema, type Category } from "../types.js";
 import { graph, GraphError } from "./graph.js";
@@ -116,6 +117,7 @@ social.get("/v1/social/callback", async (c) => {
         lat: loc?.latitude ?? null,
         lng: loc?.longitude ?? null,
         address,
+        hours: fromFacebookHours(info?.hours),
         origin: "connected" as const,
         token: seal(p.access_token),
         ownerUserId: me.id,

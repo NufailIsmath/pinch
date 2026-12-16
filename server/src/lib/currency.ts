@@ -75,6 +75,29 @@ const DEMO_RATE: Record<string, number> = {
   DKK: 7, PLN: 4, CZK: 23, HUF: 380, RON: 4.7, ILS: 3.7, RUB: 95, UAH: 41, MVR: 15.4,
 };
 
+/** Demo only: a US-dollar amount as a plausible round amount of local money. */
+export function demoAmount(usd: number, currency: string): number {
+  const v = usd * (DEMO_RATE[currency] ?? 1);
+  if (v < 1) return Math.round(v * 100) / 100; // e.g. 8¢ per litre
+  return demoPrice(usd, currency)!;
+}
+
+/** Compact money for badges: "$5", "Rs. 1,500", "€0.08". */
+export function formatMoney(amount: number, currency: string): string {
+  const whole = Number.isInteger(amount);
+  try {
+    return new Intl.NumberFormat("en", {
+      style: "currency",
+      currency,
+      currencyDisplay: "narrowSymbol",
+      minimumFractionDigits: whole ? 0 : 2,
+      maximumFractionDigits: whole ? 0 : 2,
+    }).format(amount);
+  } catch {
+    return `${currency} ${amount}`;
+  }
+}
+
 export function demoPrice(usd: number | null, currency: string): number | null {
   if (usd == null) return null;
   const v = usd * (DEMO_RATE[currency] ?? 1);

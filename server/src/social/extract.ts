@@ -176,6 +176,7 @@ export async function extractOffers(account: SocialAccount, posts: SocialPost[])
       latitude: account.lat,
       longitude: account.lng,
       tags: o.tags,
+      opening_hours: account.hours ?? null,
     };
   });
 }

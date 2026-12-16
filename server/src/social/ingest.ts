@@ -21,6 +21,7 @@ export type FollowInput = {
   lat?: number | null;
   lng?: number | null;
   address?: string | null;
+  hours?: string[] | null;
   origin: SocialAccount["origin"];
   token?: string | null; // sealed
   igUserId?: string | null;
@@ -43,6 +44,7 @@ export function follow(input: FollowInput): SocialAccount {
       lat: cur.lat ?? input.lat ?? null,
       lng: cur.lng ?? input.lng ?? null,
       address: cur.address ?? input.address ?? null,
+      hours: input.hours ?? cur.hours ?? null,
       ...(upgrade
         ? {
             origin: input.origin,
@@ -63,6 +65,7 @@ export function follow(input: FollowInput): SocialAccount {
     lat: input.lat ?? null,
     lng: input.lng ?? null,
     address: input.address ?? null,
+    hours: input.hours ?? null,
     origin: input.origin,
     token: input.token ?? null,
     igUserId: input.igUserId ?? null,

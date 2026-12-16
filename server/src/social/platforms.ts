@@ -90,10 +90,11 @@ export type FbPage = {
   category?: string;
   username?: string;
   location?: { latitude?: number; longitude?: number; street?: string; city?: string; country?: string };
+  hours?: Record<string, string>;
 };
 
 export async function facebookPage(pageId: string, token: string): Promise<FbPage> {
-  return graph<FbPage>(pageId, { fields: "id,name,category,username,location" }, token);
+  return graph<FbPage>(pageId, { fields: "id,name,category,username,location,hours" }, token);
 }
 
 /** App access token (`app_id|app_secret`), used for PPCA reads of public Pages. */

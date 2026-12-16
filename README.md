@@ -121,6 +121,10 @@ In development the app connects to `http://<your-computer>:8787` automatically. 
 
 **Push notifications:** run `npx eas-cli@latest init` once so the app has an EAS project ID. Local expiry reminders work without it.
 
+### Maps
+
+Offer pages show a small map of the store. iOS uses Apple Maps and needs no key. For Android, set `GOOGLE_MAPS_ANDROID_API_KEY` (a Google Maps SDK for Android key) when building. Without it, Android and web show a simple location card, and tapping either one opens directions.
+
 ### Configuration (server `.env`)
 
 | Variable | Default | Purpose |

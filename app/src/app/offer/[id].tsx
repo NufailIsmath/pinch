@@ -14,10 +14,12 @@ import { OfferArt } from '@/components/offer-art';
 import { DealBadge } from '@/components/offer-card';
 import { Tap } from '@/components/pressable';
 import { SaveButton } from '@/components/save-button';
+import { StoreMap } from '@/components/store-map';
 import { EmptyState } from '@/components/states';
 import { Text } from '@/components/text';
 import { api } from '@/lib/api';
 import { daysLeft, distance, expiryLabel, money } from '@/lib/format';
+import { openStatus, weekRows } from '@/lib/hours';
 import { cachedOffer } from '@/lib/offer-cache';
 import type { Offer } from '@/lib/types';
 import { useApp } from '@/store/app';
@@ -44,6 +46,40 @@ function InfoRow({ icon, label, value, accent, onPress, last }: { icon: Glyph; l
     </View>
   );
   return onPress ? <Tap onPress={onPress} scaleTo={0.99}>{body}</Tap> : body;
+}
+
+/** "Open until 22:00" at a glance; tap for the whole week. */
+function HoursRow({ hours }: { hours: string[] }) {
+  const t = useTheme();
+  const [expanded, setExpanded] = useState(false);
+  const status = openStatus(hours);
+  if (!status) return null;
+  const tone = status.closingSoon ? 'accent' : status.open ? 'primary' : 'secondary';
+  return (
+    <View style={{ borderBottomWidth: 0.5, borderBottomColor: t.hairline }}>
+      <Tap onPress={() => setExpanded((v) => !v)} scaleTo={0.99} accessibilityRole="button" accessibilityState={{ expanded }} accessibilityLabel={`Opening hours. ${status.label}`}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 }}>
+          <Icon ios="storefront" android="storefront" size={18} color={t.textSecondary} />
+          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            {status.open ? <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: status.closingSoon ? t.accent : t.ink }} /> : null}
+            <Text tone={tone} style={status.open ? { fontWeight: '600' } : undefined}>{status.label}</Text>
+          </View>
+          <Text tone="secondary">Hours</Text>
+          <Icon ios={expanded ? 'chevron.up' : 'chevron.down'} android={expanded ? 'expand_less' : 'expand_more'} size={13} color={t.textTertiary} />
+        </View>
+      </Tap>
+      {expanded ? (
+        <View style={{ paddingLeft: 30, paddingBottom: 12, gap: 6 }}>
+          {weekRows(hours).map((r) => (
+            <View key={r.day} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+              <Text variant="caption" tone={r.today ? 'primary' : 'secondary'} style={r.today ? { fontWeight: '600' } : undefined}>{r.day}</Text>
+              <Text variant="caption" tone={r.today ? 'primary' : 'secondary'} style={r.today ? { fontWeight: '600' } : undefined}>{r.text}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
 }
 
 function RoundButton({ icon, label, onPress }: { icon: Glyph; label: string; onPress: () => void }) {
@@ -142,9 +178,23 @@ export default function OfferDetail() {
           </View>
         ) : null}
 
+        {offer.lat != null && offer.lng != null ? (
+          <View style={{ paddingHorizontal: 20, marginTop: 8, marginBottom: 4 }}>
+            <StoreMap
+              lat={offer.lat}
+              lng={offer.lng}
+              name={offer.storeName}
+              address={offer.storeAddress}
+              distanceLabel={distance(offer.distanceKm)}
+              onPress={() => openMaps(offer)}
+            />
+          </View>
+        ) : null}
+
         <View style={{ paddingHorizontal: 20 }}>
           {exp ? <InfoRow icon={{ sf: 'clock', md: 'schedule' }} label="Valid" value={exp} accent={urgent} /> : null}
-          {offer.distanceKm != null ? (
+          {offer.hours ? <HoursRow hours={offer.hours} /> : null}
+          {offer.distanceKm != null && (offer.lat == null || offer.lng == null) ? (
             <InfoRow icon={{ sf: 'location', md: 'near_me' }} label={offer.storeAddress ?? 'Distance'} value={distance(offer.distanceKm) ?? undefined} onPress={() => openMaps(offer)} />
           ) : null}
           <InfoRow

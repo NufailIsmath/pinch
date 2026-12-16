@@ -29,6 +29,8 @@ export type Offer = {
   imageUrl: string | null;
   /** Account that posted it, e.g. "@napolislice", when read straight from Instagram / Facebook. */
   sourceAccount?: string | null;
+  /** Opening hours, Monday first: "HH:MM-HH:MM[,…]" or "closed". */
+  hours?: string[] | null;
   lat: number | null;
   lng: number | null;
   distanceKm: number | null;

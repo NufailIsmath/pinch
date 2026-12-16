@@ -32,6 +32,8 @@ export const RawOfferSchema = z.object({
   /** The store's social accounts, when seen. Pinch follows them for future offers. */
   instagram_username: z.string().nullable().optional(),
   facebook_page: z.string().nullable().optional(),
+  /** 7 entries, Monday first: "HH:MM-HH:MM" (comma-separated for split shifts) or "closed". */
+  opening_hours: z.array(z.string()).nullable().optional(),
 });
 export type RawOffer = z.infer<typeof RawOfferSchema>;
 const ReportSchema = z.object({ offers: z.array(RawOfferSchema) });
@@ -57,7 +59,7 @@ const REPORT_TOOL: Anthropic.Beta.Messages.BetaTool = {
             "title", "description", "store_name", "store_address", "category", "discount_text",
             "discount_percent", "price", "original_price", "currency", "promo_code", "conditions",
             "valid_until", "source_url", "source_type", "image_url", "latitude", "longitude", "tags",
-            "instagram_username", "facebook_page",
+            "instagram_username", "facebook_page", "opening_hours",
           ],
           properties: {
             title: { type: "string", description: "Short, punchy offer title, e.g. '2-for-1 Large Pizzas'" },
@@ -81,6 +83,11 @@ const REPORT_TOOL: Anthropic.Beta.Messages.BetaTool = {
             tags: { type: "array", items: { type: "string" }, description: "e.g. ['vegan','weekend','delivery']" },
             instagram_username: nullable("string", "The store's own Instagram username without @, if you saw it"),
             facebook_page: nullable("string", "The store's Facebook Page username or numeric id (from facebook.com/<this>), if you saw it"),
+            opening_hours: {
+              type: ["array", "null"],
+              items: { type: "string" },
+              description: "This branch's opening hours if a source lists them: exactly 7 entries, Monday first, each 'HH:MM-HH:MM' (24h; comma-separate split shifts) or 'closed'. Null if not stated.",
+            },
           },
         },
       },
@@ -94,7 +101,7 @@ How to work:
 1. Search the web across: store and restaurant websites, supermarket weekly flyers, deal/coupon aggregators, delivery apps' promo pages, bank/card partner offers, and social media posts (Instagram, Facebook, TikTok, X) from local businesses.
 2. Prefer offers that are specific (store + discount + terms) and local to the area given. Chain-wide offers are fine if the chain has a branch in the area.
 3. Verify: skip anything expired, undated posts older than ~30 days, vague "best prices" marketing, and anything you cannot tie to a source URL. Never invent offers, prices, codes or coordinates — use null when unknown.
-4. Note each store's own Instagram username and Facebook Page when you come across them; Pinch follows those accounts directly afterwards.`;
+4. Note the branch's opening hours when a source lists them, and each store's own Instagram username and Facebook Page when you come across them; Pinch follows those accounts directly afterwards.`;
 
 const SYSTEM = `${HUNTER_BRIEF}
 5. Finish by calling report_offers once with up to 12 offers, best first. Do not write a prose summary.`;
@@ -103,7 +110,8 @@ const GEMINI_SYSTEM = `${HUNTER_BRIEF}
 5. Use Google Search for every claim. Answer with JSON only: {"offers": [...]}, up to 12 offers, best first. Each offer has the fields
 title, description, store_name, store_address, category (one of ${CATEGORIES.join(", ")}), discount_text, discount_percent, price, original_price,
 currency (ISO 4217), promo_code, conditions, valid_until (YYYY-MM-DD), source_url, source_type (one of ${SOURCE_TYPES.join(", ")}), image_url,
-latitude, longitude, tags (array of strings), instagram_username, facebook_page. Use null for anything unknown.`;
+latitude, longitude, tags (array of strings), instagram_username, facebook_page,
+opening_hours (7 strings, Monday first, "HH:MM-HH:MM" in 24h or "closed"; null if no source lists them). Use null for anything unknown.`;
 
 export type DiscoveryRequest = {
   geo: Geo;
