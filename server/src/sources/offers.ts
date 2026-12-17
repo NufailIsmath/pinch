@@ -8,6 +8,7 @@ import { isFresh, store } from "../store.js";
 import type { Category, Geo, Intent, Offer } from "../types.js";
 import { demoOffers } from "./demo.js";
 import { follow, socialOffersNear } from "../social/ingest.js";
+import { withCommunity } from "../community.js";
 
 export function normalise(raw: RawOffer, origin: Geo, sourceAccount: string | null = null): Offer {
   const hasPos = raw.latitude != null && raw.longitude != null;
@@ -148,7 +149,9 @@ export async function offersFor(geo: Geo, category: Category, radiusKm: number):
     web = cached.offers;
   } else web = await refresh(geo, category, radiusKm);
   // Posts read straight from stores' Instagram / Facebook win over the same deal found on the web.
-  return relocate(dedupeSimilar([...(await socialOffersNear(geo, category, radiusKm)), ...web]), geo);
+  const merged = relocate(dedupeSimilar([...(await socialOffersNear(geo, category, radiusKm)), ...web]), geo);
+  // Shoppers' "still on?" answers: hide deals reported ended, lift confirmed ones.
+  return withCommunity(merged);
 }
 
 /** Warm the cache without waiting (used by the background hunter). */
@@ -177,7 +180,7 @@ export async function searchByIntent(geo: Geo, intent: Intent): Promise<Offer[]>
   const radius = Math.min(Math.max(intent.radiusKm, 0.5), 50);
   const tasks: Promise<Offer[]>[] = intent.categories.map((c) => offersFor(geo, c, radius));
   if (intent.keywords.length && config.aiEnabled) {
-    tasks.push(refresh(geo, intent.categories[0], radius, intent.keywords).then((o) => relocate(o, geo)));
+    tasks.push(refresh(geo, intent.categories[0], radius, intent.keywords).then((o) => withCommunity(relocate(o, geo))));
   }
   const results = (await Promise.allSettled(tasks)).flatMap((r) => (r.status === "fulfilled" ? r.value : []));
   return applyIntent(dedupe(results), { ...intent, radiusKm: radius }).slice(0, 40);

@@ -1,6 +1,6 @@
 import Constants from 'expo-constants';
 import { currentToken } from './session';
-import type { Account, AccountData, Alert, AuthProvider, Category, Geo, Intent, Offer, SyncField, WatchItem } from './types';
+import type { Account, AccountData, Alert, AuthProvider, Category, Community, Geo, Intent, Offer, SyncField, Vote, WatchItem } from './types';
 
 /**
  * API base URL. Set EXPO_PUBLIC_API_URL for production; in development we
@@ -75,6 +75,16 @@ export const api = {
 
   alerts: (id: string) => request<Alert[]>(`/v1/devices/${id}/alerts`),
   markAlertsRead: (id: string) => request<{ ok: true }>(`/v1/devices/${id}/alerts/read`, { method: 'POST' }),
+
+  /** "Still on?" answer for a deal. */
+  feedback: (offerId: string, vote: Vote, deviceId: string) =>
+    request<{ community: Community | null; ended: boolean }>(`/v1/offers/${offerId}/feedback`, {
+      method: 'POST',
+      body: JSON.stringify({ vote, deviceId }),
+      timeoutMs: 15_000,
+    }),
+  /** A public link with a rich preview (WhatsApp, iMessage…) plus ready-made message text. */
+  shareLink: (offerId: string) => request<{ url: string; text: string }>(`/v1/offers/${offerId}/share`, { method: 'POST', timeoutMs: 10_000 }),
 
   /* Accounts */
   authConfig: () => request<{ apple: boolean; google: boolean }>('/v1/auth/config', { timeoutMs: 10_000 }),

@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { distanceKm } from "../lib/geo.js";
-import type { AuthProvider, Category, Device, Geo, Offer, SocialAccount, User, UserData } from "../types.js";
+import type { AuthProvider, Category, Community, Vote, Device, Geo, Offer, SocialAccount, User, UserData } from "../types.js";
 import { emptyUserData, isExpiredOffer, newDevice, type NewUser, type Repo, type ScanEntry } from "./repo.js";
 
 type Data = {
@@ -12,6 +12,9 @@ type Data = {
   social: Record<string, SocialAccount>;
   users: Record<string, User>;
   sessions: Record<string, { userId: string; expiresAt: number }>;
+  /** offerId -> voter -> answer */
+  votes: Record<string, Record<string, { vote: Vote; at: string }>>;
+  shares: Record<string, { offer: Offer; at: string }>;
 };
 
 const clone = <T>(v: T): T => structuredClone(v);
@@ -19,7 +22,7 @@ const clone = <T>(v: T): T => structuredClone(v);
 /** A JSON file on disk. Fine for one server and for trying Pinch out; use Postgres beyond that. */
 export class MemoryRepo implements Repo {
   readonly kind = "memory" as const;
-  private data: Data = { devices: {}, offerCache: {}, social: {}, users: {}, sessions: {} };
+  private data: Data = { devices: {}, offerCache: {}, social: {}, users: {}, sessions: {}, votes: {}, shares: {} };
   private file: string | null;
   private timer: NodeJS.Timeout | null = null;
 
@@ -145,6 +148,41 @@ export class MemoryRepo implements Repo {
       }
     }
     return out;
+  }
+
+  // Feedback
+
+  async vote(offerId: string, voter: string, vote: Vote) {
+    (this.data.votes[offerId] ??= {})[voter] = { vote, at: new Date().toISOString() };
+    this.persist();
+  }
+
+  async community(offerIds: string[]) {
+    const out = new Map<string, Community>();
+    for (const id of new Set(offerIds)) {
+      const votes = Object.values(this.data.votes[id] ?? {});
+      if (!votes.length) continue;
+      const last = (v: Vote) => votes.filter((x) => x.vote === v).map((x) => x.at).sort().at(-1) ?? null;
+      out.set(id, {
+        valid: votes.filter((x) => x.vote === "valid").length,
+        ended: votes.filter((x) => x.vote === "ended").length,
+        lastValidAt: last("valid"),
+        lastEndedAt: last("ended"),
+      });
+    }
+    return out;
+  }
+
+  // Shares
+
+  async putShare(offer: Offer) {
+    this.data.shares[offer.id] = { offer: clone(offer), at: new Date().toISOString() };
+    this.persist();
+  }
+
+  async getShare(offerId: string) {
+    const s = this.data.shares[offerId];
+    return s && clone(s.offer);
   }
 
   // Users

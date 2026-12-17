@@ -43,6 +43,18 @@ export const GeoSchema = z.object({
 });
 export type Geo = z.infer<typeof GeoSchema>;
 
+/** What shoppers who went there said about an offer. */
+export const CommunitySchema = z.object({
+  valid: z.number(),
+  ended: z.number(),
+  lastValidAt: z.string().nullable(),
+  lastEndedAt: z.string().nullable(),
+});
+export type Community = z.infer<typeof CommunitySchema>;
+
+export const VOTES = ["valid", "ended"] as const;
+export type Vote = (typeof VOTES)[number];
+
 /** A single promotion, normalised from any source. */
 export const OfferSchema = z.object({
   id: z.string(),
@@ -72,6 +84,8 @@ export const OfferSchema = z.object({
   tags: z.array(z.string()),
   foundAt: z.string(), // ISO timestamp
   score: z.number(),
+  /** "Still on?" answers from shoppers; absent when nobody has answered. */
+  community: CommunitySchema.nullable().optional(),
 });
 export type Offer = z.infer<typeof OfferSchema>;
 

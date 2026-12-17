@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import postgres, { type Sql, type TransactionSql } from "postgres";
 
 type Q = Sql | TransactionSql;
-import type { AuthProvider, Category, Device, Geo, Offer, SocialAccount, User, UserData } from "../types.js";
+import type { AuthProvider, Category, Community, Vote, Device, Geo, Offer, SocialAccount, User, UserData } from "../types.js";
 import { isExpiredOffer, type NewUser, type Repo, type ScanEntry } from "./repo.js";
 
 const MIGRATIONS = join(dirname(fileURLToPath(import.meta.url)), "migrations");
@@ -242,6 +242,49 @@ export class PgRepo implements Repo {
         and st_dwithin(location, st_setsrid(st_makepoint(${geo.lng}, ${geo.lat}), 4326)::geography, ${radiusKm * 1000})
       order by position`;
     return rows.map((r) => r.data).filter((o) => !isExpiredOffer(o));
+  }
+
+  // Feedback
+
+  async vote(offerId: string, voter: string, vote: Vote) {
+    await this.sql`
+      insert into offer_votes (offer_id, voter, vote) values (${offerId}, ${voter}, ${vote})
+      on conflict (offer_id, voter) do update set vote = excluded.vote, voted_at = now()`;
+  }
+
+  async community(offerIds: string[]) {
+    const out = new Map<string, Community>();
+    if (!offerIds.length) return out;
+    const rows = await this.sql<{ offer_id: string; valid: number; ended: number; last_valid: Date | null; last_ended: Date | null }[]>`
+      select offer_id,
+        count(*) filter (where vote = 'valid')::int as valid,
+        count(*) filter (where vote = 'ended')::int as ended,
+        max(voted_at) filter (where vote = 'valid') as last_valid,
+        max(voted_at) filter (where vote = 'ended') as last_ended
+      from offer_votes where offer_id = any(${[...new Set(offerIds)]}::text[])
+      group by offer_id`;
+    for (const r of rows) {
+      out.set(r.offer_id, {
+        valid: r.valid,
+        ended: r.ended,
+        lastValidAt: r.last_valid?.toISOString() ?? null,
+        lastEndedAt: r.last_ended?.toISOString() ?? null,
+      });
+    }
+    return out;
+  }
+
+  // Shares
+
+  async putShare(offer: Offer) {
+    await this.sql`
+      insert into shared_offers (offer_id, data) values (${offer.id}, ${this.sql.json(j(offer))})
+      on conflict (offer_id) do update set data = excluded.data, shared_at = now()`;
+  }
+
+  async getShare(offerId: string) {
+    const [r] = await this.sql<{ data: Offer }[]>`select data from shared_offers where offer_id = ${offerId}`;
+    return r?.data;
   }
 
   // Users

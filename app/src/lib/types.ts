@@ -37,7 +37,12 @@ export type Offer = {
   tags: string[];
   foundAt: string;
   score: number;
+  /** "Still on?" answers from shoppers. */
+  community?: Community | null;
 };
+
+export type Community = { valid: number; ended: number; lastValidAt: string | null; lastEndedAt: string | null };
+export type Vote = 'valid' | 'ended';
 
 export type Intent = {
   categories: Category[];

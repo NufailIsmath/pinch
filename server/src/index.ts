@@ -8,6 +8,7 @@ import { auth } from "./auth/routes.js";
 import { api } from "./routes.js";
 import { store } from "./store.js";
 import { social } from "./social/routes.js";
+import { share } from "./share/routes.js";
 
 const app = new Hono();
 app.use("*", logger());
@@ -15,6 +16,7 @@ app.use("*", cors());
 app.route("/", api);
 app.route("/", auth);
 app.route("/", social);
+app.route("/", share);
 
 await store.init();
 console.log(`[db] ${store.kind === "postgres" ? "Postgres" : `local file in ${config.dataDir}`}`);

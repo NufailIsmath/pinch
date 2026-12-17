@@ -14,10 +14,12 @@ import { OfferArt } from '@/components/offer-art';
 import { DealBadge } from '@/components/offer-card';
 import { Tap } from '@/components/pressable';
 import { SaveButton } from '@/components/save-button';
+import { StillOn, sendVote } from '@/components/still-on';
 import { StoreMap } from '@/components/store-map';
 import { EmptyState } from '@/components/states';
 import { Text } from '@/components/text';
 import { api } from '@/lib/api';
+import { endedByCommunity } from '@/lib/community';
 import { daysLeft, distance, expiryLabel, money } from '@/lib/format';
 import { openStatus, weekRows } from '@/lib/hours';
 import { cachedOffer } from '@/lib/offer-cache';
@@ -140,8 +142,31 @@ export default function OfferDetail() {
     setTimeout(() => setCopied(false), 1800);
   };
 
-  const share = () =>
-    Share.share({ message: `${offer.discountText} at ${offer.storeName}: ${offer.title}${offer.promoCode ? ` (code ${offer.promoCode})` : ''}\n${offer.sourceUrl}` });
+  const ended = endedByCommunity(offer.community);
+
+  /** A link with a preview card (WhatsApp, iMessage…); falls back to plain text when offline. */
+  const shareText = async () => {
+    try {
+      return (await api.shareLink(offer.id)).text;
+    } catch {
+      return `${offer.discountText} at ${offer.storeName}: ${offer.title}${offer.promoCode ? ` (code ${offer.promoCode})` : ''}\n${offer.sourceUrl}`;
+    }
+  };
+  const share = async () => {
+    await Share.share({ message: await shareText() });
+  };
+  const sendOnWhatsApp = async () => {
+    // wa.me opens the WhatsApp app when installed, WhatsApp Web otherwise; no URL-scheme setup needed.
+    await Linking.openURL(`https://wa.me/?text=${encodeURIComponent(await shareText())}`);
+  };
+  const useDeal = () => {
+    markUsed(offer);
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    // Using it is the best confirmation there is.
+    if (useApp.getState().votes[offer.id] !== 'ended') {
+      void sendVote(offer, 'valid').then((c) => c && setOffer({ ...offer, community: c }));
+    }
+  };
 
   return (
     <View style={{ flex: 1 }}>
@@ -154,6 +179,12 @@ export default function OfferDetail() {
         />
 
         <View style={{ padding: 20, gap: 8 }}>
+          {ended ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+              <Icon ios="exclamationmark.circle.fill" android="error" size={16} color={t.accent} />
+              <Text variant="caption" tone="accent" style={{ fontWeight: '600' }}>Shoppers say this deal has ended</Text>
+            </View>
+          ) : null}
           <Text variant="overline" tone="tertiary">{meta.label} · {offer.storeName}</Text>
           <Text variant="hero" style={{ fontSize: 28, lineHeight: 33 }}>{offer.title}</Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4 }}>
@@ -197,6 +228,9 @@ export default function OfferDetail() {
           {offer.distanceKm != null && (offer.lat == null || offer.lng == null) ? (
             <InfoRow icon={{ sf: 'location', md: 'near_me' }} label={offer.storeAddress ?? 'Distance'} value={distance(offer.distanceKm) ?? undefined} onPress={() => openMaps(offer)} />
           ) : null}
+          <View style={{ marginVertical: 12 }}>
+            <StillOn offer={offer} onCommunity={(community) => setOffer({ ...offer, community })} />
+          </View>
           <InfoRow
             icon={{ sf: 'link', md: 'link' }}
             label={offer.sourceAccount ? `Posted on ${sourceLabel[offer.sourceType]}` : `Found on ${sourceLabel[offer.sourceType]}`}
@@ -211,9 +245,9 @@ export default function OfferDetail() {
           <InfoRow
             icon={{ sf: used ? 'checkmark.circle.fill' : 'checkmark.circle', md: 'check_circle' }}
             label={used ? 'Marked as used' : 'I used this deal'}
-            onPress={used ? undefined : () => { markUsed(offer); void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); }}
-            last
+            onPress={used ? undefined : useDeal}
           />
+          <InfoRow icon={{ sf: 'paperplane', md: 'send' }} label="Send on WhatsApp" onPress={() => void sendOnWhatsApp()} last />
           {offer.conditions ? <Text variant="caption" tone="tertiary" style={{ marginTop: 16, lineHeight: 18 }}>{offer.conditions}</Text> : null}
           <Text variant="caption" tone="tertiary" style={{ marginTop: 8 }}>Found automatically. Check the terms with the store.</Text>
         </View>
@@ -223,7 +257,7 @@ export default function OfferDetail() {
       <View style={{ position: 'absolute', top: insets.top + 8, left: 16, right: 16, flexDirection: 'row', justifyContent: 'space-between' }}>
         <RoundButton icon={{ sf: 'chevron.left', md: 'arrow_back' }} label="Back" onPress={back} />
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          <RoundButton icon={{ sf: 'square.and.arrow.up', md: 'share' }} label="Share deal" onPress={share} />
+          <RoundButton icon={{ sf: 'square.and.arrow.up', md: 'share' }} label="Share deal" onPress={() => void share()} />
           <SaveButton offer={offer} size={40} floating />
         </View>
       </View>

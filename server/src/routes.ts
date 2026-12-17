@@ -7,8 +7,9 @@ import { newId } from "./lib/id.js";
 import { offersFor, searchByIntent } from "./sources/offers.js";
 import { currentUser } from "./auth/routes.js";
 import { store } from "./store.js";
+import { endedByCommunity, withCommunity } from "./community.js";
 import { config } from "./config.js";
-import { CategorySchema, GeoSchema, WatchItemSchema, type Category } from "./types.js";
+import { CategorySchema, GeoSchema, VOTES, WatchItemSchema, type Category } from "./types.js";
 
 export const api = new Hono();
 
@@ -53,8 +54,29 @@ api.get("/v1/feed", async (c) => {
 });
 
 api.get("/v1/offers/:id", async (c) => {
-  const offer = await store.findOffer(c.req.param("id"));
-  return offer ? c.json(offer) : c.json(bad("not found"), 404);
+  const id = c.req.param("id");
+  const offer = (await store.findOffer(id)) ?? (await store.getShare(id));
+  if (!offer) return c.json(bad("not found"), 404);
+  // The offer page shows answers even when they say the deal ended.
+  const [withAnswers] = await withCommunity([offer], { keepEnded: true });
+  return c.json(withAnswers);
+});
+
+/** "Still on?": a shopper says whether the deal worked for them. One answer per person, latest counts. */
+api.post("/v1/offers/:id/feedback", async (c) => {
+  const body = z
+    .object({ vote: z.enum(VOTES), deviceId: z.string().min(6).max(100).optional() })
+    .safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json(bad("vote must be valid or ended"), 400);
+  const user = await currentUser(c);
+  // Signed-in people count once across all their phones.
+  const voter = user ? `user:${user.id}` : body.data.deviceId ? `device:${body.data.deviceId}` : null;
+  if (!voter) return c.json(bad("deviceId is required when signed out"), 400);
+  const id = c.req.param("id");
+  if (!(await store.findOffer(id)) && !(await store.getShare(id))) return c.json(bad("not found"), 404);
+  await store.vote(id, voter, body.data.vote);
+  const community = (await store.community([id])).get(id) ?? null;
+  return c.json({ community, ended: endedByCommunity(community) });
 });
 
 /** Register / update a device: push token, location, preferences. */

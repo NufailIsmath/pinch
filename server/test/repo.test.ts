@@ -107,6 +107,27 @@ describe.each(backends)("%s store", (_name, make) => {
     expect(await repo.socialOffersNear(colombo, "restaurants", 5)).toEqual([]);
   });
 
+  it("counts one answer per voter, latest wins", async () => {
+    expect((await repo.community(["v1"])).size).toBe(0);
+    await repo.vote("v1", "device:a", "valid");
+    await repo.vote("v1", "device:b", "ended");
+    await repo.vote("v1", "device:b", "valid"); // changed their mind
+    await repo.vote("v1", "user:c", "ended");
+    await repo.vote("v2", "device:a", "ended");
+    const m = await repo.community(["v1", "v2", "v3", "v1"]);
+    expect(m.get("v1")).toMatchObject({ valid: 2, ended: 1 });
+    expect(m.get("v1")!.lastValidAt).toBeTruthy();
+    expect(m.get("v2")).toMatchObject({ valid: 0, ended: 1, lastValidAt: null });
+    expect(m.has("v3")).toBe(false);
+  });
+
+  it("keeps shared offers", async () => {
+    expect(await repo.getShare("sh1")).toBeUndefined();
+    await repo.putShare(offer("sh1"));
+    await repo.putShare(offer("sh1", { title: "Updated" }));
+    expect((await repo.getShare("sh1"))?.title).toBe("Updated");
+  });
+
   it("keeps users, their synced data and sessions", async () => {
     const u = await repo.createUser({ provider: "apple", sub: "apple-1", email: "a@privaterelay.appleid.com", name: null });
     expect(u).toMatchObject({ appleSub: "apple-1", googleSub: null, watchlist: [], saved: [], used: [], prefs: null, changedAt: {} });

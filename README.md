@@ -32,6 +32,8 @@ Expo gives you real native Liquid Glass on iOS, a frosted-blur fallback on Andro
 - **Discover feed.** Top picks, Ending soon, Trending on social and Closest to you, plus category chips.
 - **Nearby.** Every live deal in your radius, sortable by Closest, Biggest savings or Ending soon.
 - **Offer detail.** One-tap promo code copy, directions in Apple or Google Maps, link to the original post, share, "Watch store" and "I used this".
+- **"Still on?"** Every offer asks shoppers who went there whether the deal worked. Each person's answer counts once, and their latest answer is the one that counts. Recently confirmed deals rank higher and show "Confirmed 2h ago". When two or more people say a deal has ended and nobody has confirmed it since, it leaves the feed, the assistant and watchlist alerts. Its page stays reachable and says why. Marking a deal as used counts as a confirmation.
+- **Share to WhatsApp.** Sharing a deal creates a short public link (`PUBLIC_URL/o/<id>`). Its preview tags make WhatsApp, iMessage and Telegram show a card: the store, the discount in big orange type, the price, the promo code, when it ends, and the Pinch wordmark. The server keeps a copy of every shared offer, so links keep working after the offer leaves the cache. Opening the link shows a small page with "Open in Pinch" (`pinch://offer/<id>`) and directions. The offer screen also has a one-tap "Send on WhatsApp".
 - **Savings tracker.** "I used this" adds up how much Pinch has saved you.
 - **Accounts and sync.** Sign in with Apple or Google (optional) and your saved deals, watchlist, savings and preferences follow you to every phone. Signing in on a phone that already has deals keeps them. Edits made on two phones at once are merged, so neither phone's additions or removals are lost. Accounts can be deleted from Settings.
 - **Local currency.** Prices follow where you are, not your phone's language: the country from your location sets the currency (LKR in Colombo, GBP in London, EUR in Berlin). Offers that don't state a currency are assumed local, price limits like "under Rs 1500" or "under £8" are understood, and savings are totalled per currency instead of mixed together.
@@ -155,7 +157,7 @@ Sign-in is optional. Until it is set up, the Settings screen says so and everyth
 | `CACHE_TTL_MINUTES` | `180` | How long an area's offers stay fresh |
 | `SCAN_CRON` | `17 */3 * * *` | Background hunter schedule |
 | `MAX_SEARCHES_PER_DISCOVERY` | `6` | Web searches per area/category sweep (cost control) |
-| `PUBLIC_URL` | `http://localhost:8787` | Public base URL (OAuth redirect, webhooks, business page) |
+| `PUBLIC_URL` | `http://localhost:8787` | Public base URL (OAuth redirect, webhooks, business page, shared deal links). It must be reachable from the internet for WhatsApp to show link previews |
 | `META_APP_ID` / `META_APP_SECRET` | empty | Meta app: business connect, webhooks, request signing |
 | `META_GRAPH_VERSION` | `v24.0` | Graph API version; set it to the current one from Meta's changelog |
 | `META_IG_USER_ID` / `META_IG_ACCESS_TOKEN` | empty | Pinch's Instagram professional account, for Business Discovery |

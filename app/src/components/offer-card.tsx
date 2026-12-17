@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { View } from 'react-native';
-import { daysLeft, distance, expiryLabel, money } from '@/lib/format';
+import { confirmedRecently } from '@/lib/community';
+import { daysLeft, distance, expiryLabel, money, timeAgo } from '@/lib/format';
 import type { Offer } from '@/lib/types';
 import { radius, sourceLabel, useTheme } from '@/theme';
 import { OfferArt } from './offer-art';
@@ -23,7 +24,10 @@ export function DealBadge({ text, size = 'md' }: { text: string; size?: 'sm' | '
 function MetaLine({ offer }: { offer: Offer }) {
   const exp = expiryLabel(offer);
   const urgent = (daysLeft(offer) ?? 99) <= 1;
-  const bits = [distance(offer.distanceKm), offer.sourceAccount?.startsWith('@') ? offer.sourceAccount : sourceLabel[offer.sourceType]].filter(Boolean).join(' · ');
+  const confirmed = confirmedRecently(offer.community) ? `Confirmed ${timeAgo(offer.community!.lastValidAt!)}` : null;
+  const bits = [distance(offer.distanceKm), confirmed ?? (offer.sourceAccount?.startsWith('@') ? offer.sourceAccount : sourceLabel[offer.sourceType])]
+    .filter(Boolean)
+    .join(' · ');
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
       <Text variant="caption" tone="tertiary" numberOfLines={1} style={{ flexShrink: 1 }}>{bits}</Text>

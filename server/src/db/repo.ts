@@ -1,4 +1,4 @@
-import type { AuthProvider, Category, Device, Geo, Offer, SocialAccount, User, UserData } from "../types.js";
+import type { AuthProvider, Category, Community, Vote, Device, Geo, Offer, SocialAccount, User, UserData } from "../types.js";
 
 export type ScanEntry = { offers: Offer[]; fetchedAt: number };
 
@@ -33,6 +33,14 @@ export interface Repo {
   removeSocial(id: string): Promise<void>;
   /** Live social offers of a category within radiusKm of a point (not expired). */
   socialOffersNear(geo: Geo, category: Category, radiusKm: number): Promise<Offer[]>;
+
+  // "Still on?" feedback: one answer per voter per offer, the latest counts
+  vote(offerId: string, voter: string, vote: Vote): Promise<void>;
+  community(offerIds: string[]): Promise<Map<string, Community>>;
+
+  // Shared links keep a copy of the offer, so they work after it leaves the cache
+  putShare(offer: Offer): Promise<void>;
+  getShare(offerId: string): Promise<Offer | undefined>;
 
   // Accounts
   findUser(provider: AuthProvider, sub: string): Promise<User | undefined>;

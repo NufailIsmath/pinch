@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { decide, keysOf, threeWay, type ListField, type SyncMeta } from '@/lib/sync-merge';
-import { SYNC_FIELDS, type Account, type AccountData, type Category, type Geo, type Offer, type Saved, type SyncField, type Used, type WatchItem } from '@/lib/types';
+import { SYNC_FIELDS, type Account, type AccountData, type Category, type Geo, type Offer, type Vote, type Saved, type SyncField, type Used, type WatchItem } from '@/lib/types';
 
 const rid = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
@@ -18,6 +18,8 @@ type State = {
   recentQueries: string[];
   used: Used[];
   expiryReminders: boolean;
+  /** This phone's "still on?" answers, so the offer page shows what you said. */
+  votes: Record<string, Vote>;
   /** Signed-in account (the session token itself lives in secure storage). */
   account: Account | null;
   /** When each synced field last changed on this phone. */
@@ -41,6 +43,7 @@ type State = {
   pushQuery: (q: string) => void;
   markUsed: (o: Offer) => void;
   setExpiryReminders: (v: boolean) => void;
+  setVote: (offerId: string, vote: Vote) => void;
   setAccount: (a: Account | null) => void;
   /** Take the server's copy of each field it has newer than ours (all of them when forced). */
   applyRemote: (data: AccountData, opts?: { force?: boolean }) => void;
@@ -74,6 +77,7 @@ export const useApp = create<State>()(
       recentQueries: [],
       used: [],
       expiryReminders: true,
+      votes: {},
       account: null,
       changedAt: {},
       dirty: [],
@@ -115,6 +119,12 @@ export const useApp = create<State>()(
         set((s) => ({ used: [{ offerId: o.id, title: o.title, saved, currency: o.currency, at: now() }, ...s.used], ...touch(s, 'used') }));
       },
       setExpiryReminders: (expiryReminders) => set((s) => ({ expiryReminders, ...touch(s, 'prefs') })),
+      setVote: (offerId, vote) =>
+        set((s) => {
+          // Keep the most recent 500 answers.
+          const entries = Object.entries({ ...s.votes, [offerId]: vote });
+          return { votes: Object.fromEntries(entries.slice(-500)) };
+        }),
       setAccount: (account) => set(account ? { account } : { account: null, dirty: [], remoteAt: {}, base: {}, lastSyncedAt: null }),
       applyRemote: (data, opts) =>
         set((s) => {
@@ -179,7 +189,7 @@ export const useApp = create<State>()(
           };
         }),
     }),
-    { name: 'pinch-app', storage: createJSONStorage(() => AsyncStorage), version: 2, migrate: (old) => ({ changedAt: {}, dirty: [], remoteAt: {}, base: {}, account: null, lastSyncedAt: null, ...(old as object) }) as unknown as State },
+    { name: 'pinch-app', storage: createJSONStorage(() => AsyncStorage), version: 2, migrate: (old) => ({ votes: {}, changedAt: {}, dirty: [], remoteAt: {}, base: {}, account: null, lastSyncedAt: null, ...(old as object) }) as unknown as State },
   ),
 );
 
