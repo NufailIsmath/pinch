@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.hoisted(() => {
   process.env.DATA_DIR = "./data-test-social";
@@ -20,6 +20,9 @@ import { follow, pollAccount, socialOffersNear } from "../src/social/ingest.js";
 import type { SocialPost } from "../src/social/platforms.js";
 import { categoryFromPage, social } from "../src/social/routes.js";
 import { parseSignedRequest, seal, signState, unseal, verifyState, verifyWebhookSignature } from "../src/social/secrets.js";
+
+// No-op for the file store; runs migrations when DATABASE_URL is set.
+beforeAll(() => store.init());
 
 const colombo = { lat: 6.9271, lng: 79.8612, countryCode: "LK" };
 const today = new Date().toISOString();
@@ -47,8 +50,8 @@ const igMedia = [
   { id: "3", caption: "Buy 1 get 1 on all milkshakes", media_type: "VIDEO", thumbnail_url: "https://cdn.example/3.jpg", permalink: "https://www.instagram.com/p/3/", timestamp: old },
 ];
 
-beforeEach(() => {
-  for (const a of store.allSocial()) store.removeSocial(a.id);
+beforeEach(async () => {
+  for (const a of await store.allSocial()) await store.removeSocial(a.id);
 });
 
 describe("graph client", () => {
@@ -67,7 +70,7 @@ describe("graph client", () => {
 
   it("signs every call with appsecret_proof", async () => {
     mockGraph(() => ({ body: { business_discovery: { id: "9", username: "napoli", media: { data: [] } } } }));
-    const acc = follow({ platform: "instagram", handle: "napoli", name: "Napoli", origin: "manual", lat: 6.93, lng: 79.86 });
+    const acc = await follow({ platform: "instagram", handle: "napoli", name: "Napoli", origin: "manual", lat: 6.93, lng: 79.86 });
     await pollAccount(acc);
     const u = calls[0].url;
     expect(u.pathname).toMatch(/^\/v\d+\.\d+\/1789$/);
@@ -116,7 +119,7 @@ describe("extraction", () => {
 describe("polling", () => {
   it("turns an Instagram account's posts into local offers, once", async () => {
     mockGraph(() => ({ body: { business_discovery: { id: "9", username: "napoli", name: "Napoli Slice", media: { data: igMedia } } } }));
-    const acc = follow({ platform: "instagram", handle: "@Napoli", name: "Napoli Slice", category: "restaurants", origin: "manual", lat: 6.93, lng: 79.86 });
+    const acc = await follow({ platform: "instagram", handle: "@Napoli", name: "Napoli Slice", category: "restaurants", origin: "manual", lat: 6.93, lng: 79.86 });
     expect(acc.id).toBe("instagram:napoli");
 
     const found = await pollAccount(acc);
@@ -129,28 +132,28 @@ describe("polling", () => {
     expect(o.currency).toBeNull(); // no prices in the post
     expect(o.lat).toBe(6.93);
 
-    const again = await pollAccount(store.getSocial(acc.id)!);
+    const again = await pollAccount((await store.getSocial(acc.id))!);
     expect(again).toHaveLength(0); // every post already seen
-    expect(store.getSocial(acc.id)!.offers).toHaveLength(1);
+    expect((await store.getSocial(acc.id))!.offers).toHaveLength(1);
 
-    expect(socialOffersNear(colombo, "restaurants", 5)).toHaveLength(1);
-    expect(socialOffersNear({ lat: 51.5, lng: -0.12 }, "restaurants", 5)).toHaveLength(0);
+    expect(await socialOffersNear(colombo, "restaurants", 5)).toHaveLength(1);
+    expect(await socialOffersNear({ lat: 51.5, lng: -0.12 }, "restaurants", 5)).toHaveLength(0);
 
     const feed = await offersFor(colombo, "restaurants", 5);
     expect(feed.some((f) => f.sourceAccount === "@napoli")).toBe(true);
-    expect(store.findOffer(o.id)?.title).toBe(o.title);
+    expect((await store.findOffer(o.id))?.title).toBe(o.title);
   });
 
   it("marks accounts it can't read", async () => {
     mockGraph(() => ({ status: 400, body: { error: { message: "Invalid user id", code: 100 } } }));
-    const a = follow({ platform: "instagram", handle: "private_person", name: "x", origin: "discovered" });
+    const a = await follow({ platform: "instagram", handle: "private_person", name: "x", origin: "discovered" });
     await pollAccount(a);
-    expect(store.getSocial(a.id)!.status).toBe("unavailable");
+    expect((await store.getSocial(a.id))!.status).toBe("unavailable");
 
     // Facebook Page without its own token and without PPCA approval: wait for the business to connect.
-    const fb = follow({ platform: "facebook", handle: "cornergrocer", name: "Corner Grocer", origin: "discovered" });
+    const fb = await follow({ platform: "facebook", handle: "cornergrocer", name: "Corner Grocer", origin: "discovered" });
     await pollAccount(fb);
-    expect(store.getSocial(fb.id)!.status).toBe("needs_connection");
+    expect((await store.getSocial(fb.id))!.status).toBe("needs_connection");
   });
 
   it("reads a connected Page with its own token, and never downgrades it", async () => {
@@ -159,8 +162,8 @@ describe("polling", () => {
       expect(u.searchParams.get("access_token")).toBe("page-token");
       return { body: { data: [{ id: "555_1", message: "Buy 2 get 1 free on all rice!", created_time: today, permalink_url: "https://facebook.com/555/posts/1", full_picture: "https://cdn.example/fb.jpg" }] } };
     });
-    follow({ platform: "facebook", handle: "555", name: "Harvest Basket", category: "groceries", origin: "connected", token: seal("page-token"), ownerUserId: "42", lat: 6.92, lng: 79.85 });
-    const after = follow({ platform: "facebook", handle: "555", name: "Harvest basket (from web)", origin: "discovered" });
+    await follow({ platform: "facebook", handle: "555", name: "Harvest Basket", category: "groceries", origin: "connected", token: seal("page-token"), ownerUserId: "42", lat: 6.92, lng: 79.85 });
+    const after = await follow({ platform: "facebook", handle: "555", name: "Harvest basket (from web)", origin: "discovered" });
     expect(after.origin).toBe("connected");
     expect(after.name).toBe("Harvest Basket");
     const found = await pollAccount(after);
@@ -184,20 +187,20 @@ describe("routes", () => {
   });
 
   it("deletes a business's data on request", async () => {
-    follow({ platform: "facebook", handle: "777", name: "Shop", origin: "connected", token: seal("t"), ownerUserId: "42" });
-    follow({ platform: "facebook", handle: "888", name: "Other", origin: "connected", token: seal("t"), ownerUserId: "43" });
+    await follow({ platform: "facebook", handle: "777", name: "Shop", origin: "connected", token: seal("t"), ownerUserId: "42" });
+    await follow({ platform: "facebook", handle: "888", name: "Other", origin: "connected", token: seal("t"), ownerUserId: "43" });
     const payload = Buffer.from(JSON.stringify({ algorithm: "HMAC-SHA256", user_id: "42" })).toString("base64url");
     const signed = `${createHmac("sha256", "app-secret").update(payload).digest("base64url")}.${payload}`;
     const res = await social.request("/v1/social/data-deletion", { method: "POST", body: new URLSearchParams({ signed_request: signed }) });
     expect(res.status).toBe(200);
     expect((await res.json()).confirmation_code).toHaveLength(16);
-    expect(store.getSocial("facebook:777")).toBeUndefined();
-    expect(store.getSocial("facebook:888")).toBeDefined();
+    expect((await store.getSocial("facebook:777"))).toBeUndefined();
+    expect((await store.getSocial("facebook:888"))).toBeDefined();
   });
 
   it("guards admin endpoints and never leaks tokens", async () => {
     expect((await social.request("/v1/social/accounts")).status).toBe(401);
-    follow({ platform: "facebook", handle: "999", name: "Shop", origin: "connected", token: seal("secret-page-token") });
+    await follow({ platform: "facebook", handle: "999", name: "Shop", origin: "connected", token: seal("secret-page-token") });
     const res = await social.request("/v1/social/accounts", { headers: { authorization: "Bearer admin" } });
     const text = await res.text();
     expect(text).toContain('"connected":true');

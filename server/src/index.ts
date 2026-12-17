@@ -4,16 +4,29 @@ import { cors } from "hono/cors";
 import { logger } from "hono/logger";
 import { config } from "./config.js";
 import { startHunter } from "./jobs/hunter.js";
+import { auth } from "./auth/routes.js";
 import { api } from "./routes.js";
+import { store } from "./store.js";
 import { social } from "./social/routes.js";
 
 const app = new Hono();
 app.use("*", logger());
 app.use("*", cors());
 app.route("/", api);
+app.route("/", auth);
 app.route("/", social);
 
-serve({ fetch: app.fetch, port: config.port, hostname: "0.0.0.0" }, (info) => {
+await store.init();
+console.log(`[db] ${store.kind === "postgres" ? "Postgres" : `local file in ${config.dataDir}`}`);
+
+const server = serve({ fetch: app.fetch, port: config.port, hostname: "0.0.0.0" }, (info) => {
   console.log(`Pinch API on http://localhost:${info.port} (${config.aiEnabled ? `live discovery via ${config.aiProvider === "gemini" ? `Gemini (${config.gemini.model})` : `Claude (${config.model})`}` : "demo mode — set GEMINI_API_KEY or ANTHROPIC_API_KEY for live discovery"})`);
 });
 startHunter();
+
+for (const sig of ["SIGINT", "SIGTERM"] as const) {
+  process.once(sig, () => {
+    server.close();
+    void store.close().finally(() => process.exit(0));
+  });
+}

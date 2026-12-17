@@ -33,6 +33,7 @@ Expo gives you real native Liquid Glass on iOS, a frosted-blur fallback on Andro
 - **Nearby.** Every live deal in your radius, sortable by Closest, Biggest savings or Ending soon.
 - **Offer detail.** One-tap promo code copy, directions in Apple or Google Maps, link to the original post, share, "Watch store" and "I used this".
 - **Savings tracker.** "I used this" adds up how much Pinch has saved you.
+- **Accounts and sync.** Sign in with Apple or Google (optional) and your saved deals, watchlist, savings and preferences follow you to every phone. Signing in on a phone that already has deals keeps them. Edits made on two phones at once are merged, so neither phone's additions or removals are lost. Accounts can be deleted from Settings.
 - **Local currency.** Prices follow where you are, not your phone's language: the country from your location sets the currency (LKR in Colombo, GBP in London, EUR in Berlin). Offers that don't state a currency are assumed local, price limits like "under Rs 1500" or "under £8" are understood, and savings are totalled per currency instead of mixed together.
 - **Design.** A quiet, three-tone system: ink and canvas (black and white, flipped in dark mode) do almost all the work, and one accent orange is reserved for deals and urgency so savings are what your eye lands on. No emoji: real store photos when a source has them, otherwise the discount itself set as bold type, plus SF Symbols / Material icons. Liquid Glass is used only on floating controls (tab bar, composer, overlay buttons), with springy haptic taps, light and dark mode, and accessibility labels throughout.
 
@@ -64,6 +65,8 @@ pinch/
   - **Request limits.** Every Gemini call goes through one queue that stays under `GEMINI_RPM` and waits out 429s. When the free daily quota runs out, Pinch keeps serving cached offers and uses its built-in keyword matcher until the quota resets.
   - **Free-tier privacy.** Google may use free-tier prompts and responses to improve its products, so switch to a paid key before handling real users' data.
   - **Tip.** On the free tier, `SCAN_CRON="17 */6 * * *"` and fewer default categories make the daily quota go further.
+- **Storage** (`server/src/db/`): with `DATABASE_URL` set, everything lives in Postgres + PostGIS, so "offers near me" is an indexed `ST_DWithin` query and several API servers can share one database. Migrations run at startup. Without it, the server keeps a JSON file in `DATA_DIR`, which is fine for trying Pinch out on one machine.
+- **Accounts** (`server/src/auth/`): the app gets an ID token from Apple or Google, and the server checks it against the provider's public keys, the app's client IDs and a one-time nonce. It then issues its own session token, stored in the phone's Keychain/Keystore; only a hash is kept on the server. Sync is per field: preferences use last-writer-wins, and lists (saved, watchlist, used) use a three-way merge on the phone. A signed-in phone's deal alerts follow the account's watchlist.
 - **Demo mode**: with no AI key set, the server returns realistic generated offers around any location, so the whole app can be tried immediately.
 
 ### Instagram and Facebook
@@ -106,6 +109,8 @@ npm run dev               # http://localhost:8787
 npm test                  # unit + API tests
 ```
 
+Data goes to `server/data/store.json` by default. To use Postgres instead (recommended beyond one server), point `DATABASE_URL` at a database where the PostGIS extension is available, for example `docker run -p 5432:5432 -e POSTGRES_PASSWORD=pinch postgis/postgis` and `DATABASE_URL=postgres://postgres:pinch@localhost:5432/postgres`. Tables are created on first start. To run the storage tests against it too, set `TEST_DATABASE_URL` to a separate, throwaway database (the tests wipe it).
+
 ### 2. Run the app
 
 Voice recognition and Liquid Glass use native modules, so the app needs a **development build**. Expo Go won't work.
@@ -125,6 +130,14 @@ In development the app connects to `http://<your-computer>:8787` automatically. 
 
 Offer pages show a small map of the store. iOS uses Apple Maps and needs no key. For Android, set `GOOGLE_MAPS_ANDROID_API_KEY` (a Google Maps SDK for Android key) when building. Without it, Android and web show a simple location card, and tapping either one opens directions.
 
+### Sign in with Apple and Google
+
+Sign-in is optional. Until it is set up, the Settings screen says so and everything stays on the phone.
+
+- **Apple** (iOS): turn on the *Sign in with Apple* capability for the bundle id `io.codinglegends.pinch` in your Apple Developer account. The app config already asks for it. On the server, `APPLE_BUNDLE_IDS` defaults to that bundle id.
+- **Google** (iOS and Android): in Google Cloud Console, create OAuth clients of type *Web*, *iOS* (bundle id above) and *Android* (package `io.codinglegends.pinch` plus your signing SHA-1). Build the app with `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` and `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`, and set the server's `GOOGLE_CLIENT_IDS` to the web and iOS client ids, separated by a comma.
+- Set `AUTH_SECRET` on the server once you run more than one instance, so a sign-in started on one can finish on another.
+
 ### Configuration (server `.env`)
 
 | Variable | Default | Purpose |
@@ -133,6 +146,12 @@ Offer pages show a small map of the store. iOS uses Apple Maps and needs no key.
 | `ANTHROPIC_API_KEY` | empty | Live discovery with Claude |
 | `AI_PROVIDER` | whichever key is set (Claude if both) | `gemini` or `anthropic` |
 | `GEMINI_MODEL` / `GEMINI_RPM` | `gemini-flash-latest` / `8` | Gemini model, and a requests-per-minute cap to stay inside the free tier |
+| `DATABASE_URL` | empty | Postgres + PostGIS; without it data is kept in `DATA_DIR` |
+| `DATA_DIR` | `./data` | Where the JSON store lives when there's no database |
+| `APPLE_BUNDLE_IDS` | `io.codinglegends.pinch` | Apps allowed to Sign in with Apple |
+| `GOOGLE_CLIENT_IDS` | empty | Google OAuth client ids allowed to sign in (comma-separated); empty turns Google sign-in off |
+| `AUTH_SECRET` | random per start | Signs sign-in nonces; set it when running several servers |
+| `SESSION_DAYS` | `180` | How long a sign-in lasts on a phone |
 | `CACHE_TTL_MINUTES` | `180` | How long an area's offers stay fresh |
 | `SCAN_CRON` | `17 */3 * * *` | Background hunter schedule |
 | `MAX_SEARCHES_PER_DISCOVERY` | `6` | Web searches per area/category sweep (cost control) |
@@ -155,6 +174,6 @@ Meta app setup: add the products **Facebook Login for Business**, **Instagram** 
 - Geofenced "you're near a deal" alerts (`expo-location` geofencing)
 - Home-screen widget showing today's best deal, and Siri / App Intents ("Hey Siri, ask Pinch for grocery deals")
 - Receipt scanning to log savings automatically
-- Postgres + PostGIS in place of the JSON store when scaling past one instance
+- Revoke Apple tokens when an account is deleted (needs a Sign in with Apple private key on the server)
 - Direct integrations with merchant APIs and loyalty programmes
 - TikTok business accounts (Display API) once a merchant connects

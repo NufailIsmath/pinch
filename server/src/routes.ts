@@ -5,6 +5,7 @@ import { localCurrency } from "./lib/currency.js";
 import { checkDevice } from "./jobs/hunter.js";
 import { newId } from "./lib/id.js";
 import { offersFor, searchByIntent } from "./sources/offers.js";
+import { currentUser } from "./auth/routes.js";
 import { store } from "./store.js";
 import { config } from "./config.js";
 import { CategorySchema, GeoSchema, WatchItemSchema, type Category } from "./types.js";
@@ -51,8 +52,8 @@ api.get("/v1/feed", async (c) => {
   return c.json({ offers, updatedAt: new Date().toISOString() });
 });
 
-api.get("/v1/offers/:id", (c) => {
-  const offer = store.findOffer(c.req.param("id"));
+api.get("/v1/offers/:id", async (c) => {
+  const offer = await store.findOffer(c.req.param("id"));
   return offer ? c.json(offer) : c.json(bad("not found"), 404);
 });
 
@@ -68,11 +69,13 @@ api.put("/v1/devices/:id", async (c) => {
     .safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json(bad("invalid device payload"), 400);
   const patch = Object.fromEntries(Object.entries(body.data).filter(([, v]) => v !== undefined));
-  const device = store.upsertDevice(c.req.param("id"), patch);
+  // The phone's current account (or none, once it signs out) owns its alerts.
+  const user = await currentUser(c);
+  const device = await store.upsertDevice(c.req.param("id"), { ...patch, userId: user?.id ?? null });
   return c.json({ id: device.id, watchlist: device.watchlist });
 });
 
-api.get("/v1/devices/:id/watchlist", (c) => c.json(store.getDevice(c.req.param("id"))?.watchlist ?? []));
+api.get("/v1/devices/:id/watchlist", async (c) => c.json((await store.getDevice(c.req.param("id")))?.watchlist ?? []));
 
 api.put("/v1/devices/:id/watchlist", async (c) => {
   const body = z
@@ -81,16 +84,16 @@ api.put("/v1/devices/:id/watchlist", async (c) => {
     .safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json(bad("invalid watchlist"), 400);
   const watchlist = body.data.map((w) => ({ ...w, id: w.id ?? newId() }));
-  const device = store.upsertDevice(c.req.param("id"), { watchlist });
+  const device = await store.upsertDevice(c.req.param("id"), { watchlist });
   // Check right away so the user sees matches immediately.
   void checkDevice(device).catch(() => {});
   return c.json(watchlist);
 });
 
-api.get("/v1/devices/:id/alerts", (c) => c.json(store.getDevice(c.req.param("id"))?.alerts ?? []));
+api.get("/v1/devices/:id/alerts", async (c) => c.json((await store.getDevice(c.req.param("id")))?.alerts ?? []));
 
-api.post("/v1/devices/:id/alerts/read", (c) => {
-  const d = store.getDevice(c.req.param("id"));
-  if (d) store.upsertDevice(d.id, { alerts: d.alerts.map((a) => ({ ...a, read: true })) });
+api.post("/v1/devices/:id/alerts/read", async (c) => {
+  const d = await store.getDevice(c.req.param("id"));
+  if (d) await store.upsertDevice(d.id, { alerts: d.alerts.map((a) => ({ ...a, read: true })) });
   return c.json({ ok: true });
 });

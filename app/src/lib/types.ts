@@ -61,3 +61,25 @@ export type Alert = {
   createdAt: string;
   read: boolean;
 };
+
+/* ---------- Accounts & sync ---------- */
+
+export type Saved = { offer: Offer; savedAt: string; reminderId?: string };
+export type Used = { offerId: string; title: string; saved: number; currency: string | null; at: string };
+export type Prefs = { radiusKm: number; interests: Category[]; expiryReminders: boolean };
+
+export const SYNC_FIELDS = ['watchlist', 'saved', 'used', 'prefs'] as const;
+export type SyncField = (typeof SYNC_FIELDS)[number];
+
+/** What the server keeps for a signed-in user. */
+export type AccountData = {
+  watchlist: WatchItem[];
+  saved: Omit<Saved, 'reminderId'>[];
+  used: Used[];
+  prefs: Prefs | null;
+  changedAt: Partial<Record<SyncField, string>>;
+};
+
+export type AuthProvider = 'apple' | 'google';
+
+export type Account = { id: string; email: string | null; name: string | null; providers: AuthProvider[]; createdAt: string };

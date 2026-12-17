@@ -4,7 +4,7 @@ import { localCurrency } from "../lib/currency.js";
 import { normaliseHours } from "../lib/hours.js";
 import { cellKey, distanceKm } from "../lib/geo.js";
 import { offerId } from "../lib/id.js";
-import { store } from "../store.js";
+import { isFresh, store } from "../store.js";
 import type { Category, Geo, Intent, Offer } from "../types.js";
 import { demoOffers } from "./demo.js";
 import { follow, socialOffersNear } from "../social/ingest.js";
@@ -83,10 +83,10 @@ async function refresh(geo: Geo, category: Category, radiusKm: number, keywords?
       ? await discoverOffers({ geo, category, radiusKm, keywords })
       : demoOffers(geo, category, radiusKm);
     const offers = dedupe(raw.map((r) => normalise(r, geo))).filter((o) => !isExpired(o));
-    learnAccounts(raw, category);
+    await learnAccounts(raw, category).catch((e) => console.warn("[offers] could not follow accounts", e));
     if (!keywords?.length) {
       // Keep previous results if a refresh came back empty (e.g. transient error).
-      if (offers.length || !store.getCached(cell, category)) store.setCached(cell, category, offers);
+      if (offers.length || !(await store.getScan(cell, category))) await store.setScan(cell, category, offers);
     }
     return offers;
   })().finally(() => inflight.delete(key));
@@ -96,13 +96,13 @@ async function refresh(geo: Geo, category: Category, radiusKm: number, keywords?
 }
 
 /** Every store discovery finds becomes a social account Pinch keeps checking directly. */
-function learnAccounts(raw: RawOffer[], category: Category) {
+async function learnAccounts(raw: RawOffer[], category: Category) {
   for (const r of raw) {
     const base = { name: r.store_name, category: r.category ?? category, lat: r.latitude, lng: r.longitude, address: r.store_address, hours: normaliseHours(r.opening_hours), origin: "discovered" as const };
     const ig = r.instagram_username?.trim().replace(/^@/, "");
     const fb = r.facebook_page?.trim().replace(/^.*facebook\.com\//, "").replace(/[/?].*$/, "");
-    if (ig && /^[A-Za-z0-9._]{1,30}$/.test(ig)) follow({ ...base, platform: "instagram", handle: ig });
-    if (fb && /^[A-Za-z0-9.\-]{2,80}$/.test(fb)) follow({ ...base, platform: "facebook", handle: fb });
+    if (ig && /^[A-Za-z0-9._]{1,30}$/.test(ig)) await follow({ ...base, platform: "instagram", handle: ig });
+    if (fb && /^[A-Za-z0-9.\-]{2,80}$/.test(fb)) await follow({ ...base, platform: "facebook", handle: fb });
   }
 }
 
@@ -140,15 +140,15 @@ function relocate(offers: Offer[], geo: Geo): Offer[] {
  */
 export async function offersFor(geo: Geo, category: Category, radiusKm: number): Promise<Offer[]> {
   const cell = cellKey(geo);
-  const cached = store.getCached(cell, category);
+  const cached = await store.getScan(cell, category);
   let web: Offer[];
-  if (cached && store.isFresh(cached)) web = cached.offers;
+  if (cached && isFresh(cached)) web = cached.offers;
   else if (cached) {
     void refresh(geo, category, radiusKm).catch(() => {});
     web = cached.offers;
   } else web = await refresh(geo, category, radiusKm);
   // Posts read straight from stores' Instagram / Facebook win over the same deal found on the web.
-  return relocate(dedupeSimilar([...socialOffersNear(geo, category, radiusKm), ...web]), geo);
+  return relocate(dedupeSimilar([...(await socialOffersNear(geo, category, radiusKm)), ...web]), geo);
 }
 
 /** Warm the cache without waiting (used by the background hunter). */

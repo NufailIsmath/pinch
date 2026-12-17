@@ -33,7 +33,7 @@ export default function RootLayout() {
   if (!hydrated) return null;
 
   const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
-  const theme = { ...base, colors: { ...base.colors, background: 'transparent', primary: '#FF3D71' } };
+  const theme = { ...base, colors: { ...base.colors, background: 'transparent', primary: '#FF5A1F' } };
   const sheet = {
     presentation: 'formSheet' as const,
     headerShown: false,

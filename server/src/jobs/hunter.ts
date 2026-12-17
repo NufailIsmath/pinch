@@ -28,8 +28,22 @@ function categoriesFor(d: Device): Category[] {
   return [...set];
 }
 
+/** A signed-in phone follows its account's watchlist (shared by all the user's phones). */
+async function withAccount(d: Device): Promise<Device> {
+  if (!d.userId) return d;
+  const user = await store.getUser(d.userId);
+  if (!user) return d;
+  return {
+    ...d,
+    watchlist: user.watchlist,
+    interests: user.prefs?.interests.length ? user.prefs.interests : d.interests,
+    radiusKm: user.prefs?.radiusKm ?? d.radiusKm,
+  };
+}
+
 /** Find new offers for one device's watchlist and create alerts (+ push). */
-export async function checkDevice(d: Device): Promise<Alert[]> {
+export async function checkDevice(device: Device): Promise<Alert[]> {
+  const d = await withAccount(device);
   if (!d.location || !d.watchlist.length) return [];
   const offers = (
     await Promise.all(categoriesFor(d).map((c) => offersFor(d.location!, c, d.radiusKm)))
@@ -54,7 +68,7 @@ export async function checkDevice(d: Device): Promise<Alert[]> {
   }
   if (!fresh.length) return [];
 
-  store.upsertDevice(d.id, {
+  await store.upsertDevice(d.id, {
     alerts: [...fresh, ...d.alerts].slice(0, 100),
     notifiedOfferIds: [...notified].slice(-1000),
   });
@@ -86,7 +100,7 @@ async function push(d: Device, alerts: Alert[]) {
 
 /** One full sweep: refresh every active area, then match every watchlist. */
 export async function runHunt() {
-  const devices = store.allDevices().filter((d) => d.location);
+  const devices = await Promise.all((await store.allDevices()).filter((d) => d.location).map(withAccount));
   const areas = new Map<string, { device: Device; cats: Set<Category> }>();
   for (const d of devices) {
     const key = cellKey(d.location!);
@@ -112,7 +126,7 @@ export async function runSocialSweep() {
   const n = await pollDue();
   if (!n) return;
   let total = 0;
-  for (const d of store.allDevices()) total += (await checkDevice(d).catch(() => [])).length;
+  for (const d of await store.allDevices()) total += (await checkDevice(d).catch(() => [])).length;
   console.log(`[social] polled ${n} accounts, ${total} new alerts`);
 }
 

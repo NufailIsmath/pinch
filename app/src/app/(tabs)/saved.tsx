@@ -59,6 +59,8 @@ export default function Saved() {
     return [...by.entries()].sort(([a, x], [b, y]) => (a === local ? -1 : b === local ? 1 : y - x));
   }, [used, location?.currency]);
   const [lead, ...others] = totals;
+  const signedIn = useApp((s) => !!s.account);
+  const hasData = deals.length > 0 || watchlist.length > 0;
 
   return (
     <Screen>
@@ -116,6 +118,16 @@ export default function Saved() {
           {watchlist.map((w, i) => <WatchRow key={w.id} item={w} last={i === watchlist.length - 1} />)}
         </View>
       )}
+
+      {!signedIn && hasData ? (
+        <Tap onPress={() => router.push('/settings')} scaleTo={0.98} style={{ marginHorizontal: 20 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, borderTopWidth: 0.5, borderTopColor: t.hairline }}>
+            <Icon ios="icloud" android="cloud" size={18} color={t.textSecondary} />
+            <Text variant="caption" tone="secondary" style={{ flex: 1 }}>Sign in to keep these on all your phones</Text>
+            <Icon ios="chevron.right" android="chevron_right" size={14} color={t.textTertiary} />
+          </View>
+        </Tap>
+      ) : null}
     </Screen>
   );
 }

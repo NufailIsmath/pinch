@@ -1,5 +1,6 @@
 import Constants from 'expo-constants';
-import type { Alert, Category, Geo, Intent, Offer, WatchItem } from './types';
+import { currentToken } from './session';
+import type { Account, AccountData, Alert, AuthProvider, Category, Geo, Intent, Offer, SyncField, WatchItem } from './types';
 
 /**
  * API base URL. Set EXPO_PUBLIC_API_URL for production; in development we
@@ -13,6 +14,15 @@ function resolveBaseUrl() {
 }
 export const API_URL = resolveBaseUrl();
 
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit & { timeoutMs?: number }): Promise<T> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), init?.timeoutMs ?? 90_000);
@@ -20,9 +30,16 @@ async function request<T>(path: string, init?: RequestInit & { timeoutMs?: numbe
     const res = await fetch(`${API_URL}${path}`, {
       ...init,
       signal: ctrl.signal,
-      headers: { 'content-type': 'application/json', ...(init?.headers ?? {}) },
+      headers: {
+        'content-type': 'application/json',
+        ...(currentToken() ? { authorization: `Bearer ${currentToken()}` } : {}),
+        ...(init?.headers ?? {}),
+      },
     });
-    if (!res.ok) throw new Error(`Request failed (${res.status})`);
+    if (!res.ok) {
+      const msg = await res.json().then((b: { error?: string }) => b.error).catch(() => undefined);
+      throw new ApiError(res.status, msg ?? `Request failed (${res.status})`);
+    }
     return (await res.json()) as T;
   } finally {
     clearTimeout(timer);
@@ -58,4 +75,23 @@ export const api = {
 
   alerts: (id: string) => request<Alert[]>(`/v1/devices/${id}/alerts`),
   markAlertsRead: (id: string) => request<{ ok: true }>(`/v1/devices/${id}/alerts/read`, { method: 'POST' }),
+
+  /* Accounts */
+  authConfig: () => request<{ apple: boolean; google: boolean }>('/v1/auth/config', { timeoutMs: 10_000 }),
+  nonce: () => request<{ nonce: string }>('/v1/auth/nonce', { timeoutMs: 15_000 }),
+  signIn: (provider: AuthProvider, body: { idToken: string; nonce?: string; name?: string | null }) =>
+    request<{ token: string; user: Account & { data: AccountData }; isNew: boolean }>(`/v1/auth/${provider}`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+      timeoutMs: 30_000,
+    }),
+  signOut: () => request<{ ok: true }>('/v1/auth/signout', { method: 'POST', timeoutMs: 10_000 }),
+  me: () => request<Account & { data: AccountData }>('/v1/me', { timeoutMs: 20_000 }),
+  deleteAccount: () => request<{ ok: true }>('/v1/me', { method: 'DELETE', timeoutMs: 20_000 }),
+  /** First sign-in on this phone: combine its data with the account's. */
+  merge: (data: Omit<AccountData, 'changedAt'>) =>
+    request<AccountData>('/v1/me/merge', { method: 'POST', body: JSON.stringify(data), timeoutMs: 30_000 }),
+  /** Push changed fields; the reply is the account's data after last-writer-wins. */
+  push: (data: Partial<Omit<AccountData, 'changedAt'>> & { changedAt: Partial<Record<SyncField, string>> }) =>
+    request<AccountData & { accepted: SyncField[] }>('/v1/me/data', { method: 'PUT', body: JSON.stringify(data), timeoutMs: 30_000 }),
 };

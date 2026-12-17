@@ -1,0 +1,148 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { MemoryRepo } from "../src/db/memory.js";
+import { PgRepo } from "../src/db/pg.js";
+import type { Repo } from "../src/db/repo.js";
+import type { Offer, SocialAccount } from "../src/types.js";
+
+/**
+ * The same checks against both stores. Postgres runs when TEST_DATABASE_URL points
+ * at a database with PostGIS available (its public schema is wiped first).
+ */
+const pgUrl = process.env.TEST_DATABASE_URL;
+
+const offer = (id: string, extra: Partial<Offer> = {}): Offer => ({
+  id, title: `Deal ${id}`, description: null, storeName: "Shop", storeAddress: null, category: "restaurants",
+  discountText: "20% OFF", discountPercent: 20, price: null, originalPrice: null, currency: null, promoCode: null,
+  conditions: null, validUntil: null, sourceUrl: "https://example.com", sourceType: "website", imageUrl: null,
+  sourceAccount: null, hours: null, lat: 6.9271, lng: 79.8612, distanceKm: null, tags: [], foundAt: new Date().toISOString(), score: 1,
+  ...extra,
+});
+
+const account = (id: string, offers: Offer[]): SocialAccount => ({
+  id, platform: "instagram", handle: id.split(":")[1], name: "Shop", category: "restaurants", lat: 6.93, lng: 79.86,
+  address: null, hours: null, origin: "manual", token: null, igUserId: null, ownerUserId: null, status: "active",
+  lastError: null, lastPolledAt: null, seenPostIds: ["p1"], offers, addedAt: new Date().toISOString(),
+});
+
+const colombo = { lat: 6.9271, lng: 79.8612 };
+const kandy = { lat: 7.2906, lng: 80.6337 }; // ~95 km away
+
+const backends: [string, () => Promise<Repo>][] = [["memory", async () => new MemoryRepo(null)]];
+if (pgUrl) {
+  backends.push([
+    "postgres",
+    async () => {
+      const repo = new PgRepo(pgUrl, { max: 2 });
+      await repo.sql.unsafe("drop schema if exists public cascade; create schema public;");
+      await repo.init();
+      await repo.init(); // migrations apply once
+      return repo;
+    },
+  ]);
+}
+
+describe.each(backends)("%s store", (_name, make) => {
+  let repo: Repo;
+  beforeAll(async () => {
+    repo = await make();
+  });
+  afterAll(async () => repo.close());
+
+  it("keeps devices", async () => {
+    expect(await repo.getDevice("d1")).toBeUndefined();
+    const d = await repo.upsertDevice("d1", { radiusKm: 3, interests: ["groceries"], location: { ...colombo, currency: "LKR" } });
+    expect(d).toMatchObject({ id: "d1", radiusKm: 3, interests: ["groceries"], watchlist: [], userId: null });
+    await repo.upsertDevice("d1", { notifiedOfferIds: ["a", "b"], alerts: [{ id: "x", watchItemId: "w", offerId: "a", title: "t", body: "b", createdAt: "2026-01-01", read: false }] });
+    const again = await repo.getDevice("d1");
+    expect(again?.radiusKm).toBe(3);
+    expect(again?.location?.currency).toBe("LKR");
+    expect(again?.notifiedOfferIds).toEqual(["a", "b"]);
+    expect(again?.alerts).toHaveLength(1);
+    expect((await repo.allDevices()).map((x) => x.id)).toContain("d1");
+  });
+
+  it("caches web scans per cell and category, in order", async () => {
+    expect(await repo.getScan("6.95,79.85", "restaurants")).toBeUndefined();
+    await repo.setScan("6.95,79.85", "restaurants", [offer("w1"), offer("w2", { lat: null, lng: null })]);
+    const scan = await repo.getScan("6.95,79.85", "restaurants");
+    expect(scan?.offers.map((o) => o.id)).toEqual(["w1", "w2"]);
+    expect(Date.now() - scan!.fetchedAt).toBeLessThan(60_000);
+    await repo.setScan("6.95,79.85", "restaurants", [offer("w3")]);
+    expect((await repo.getScan("6.95,79.85", "restaurants"))?.offers.map((o) => o.id)).toEqual(["w3"]);
+    await repo.setScan("6.95,79.85", "groceries", []);
+    expect((await repo.getScan("6.95,79.85", "groceries"))?.offers).toEqual([]);
+    expect((await repo.findOffer("w3"))?.title).toBe("Deal w3");
+    expect(await repo.findOffer("w1")).toBeUndefined();
+  });
+
+  it("stores social accounts with their offers and finds them nearby", async () => {
+    const acc = account("instagram:napoli", [offer("s1", { sourceType: "instagram" }), offer("s2", { category: "cafes" }), offer("s3", { validUntil: "2020-01-01" })]);
+    await repo.putSocial(acc);
+    const got = await repo.getSocial(acc.id);
+    expect(got?.offers.map((o) => o.id)).toEqual(["s1", "s2", "s3"]);
+    expect(got?.seenPostIds).toEqual(["p1"]);
+
+    const near = await repo.socialOffersNear(colombo, "restaurants", 5);
+    expect(near.map((o) => o.id)).toEqual(["s1"]); // s3 expired, s2 another category
+    expect(await repo.socialOffersNear(kandy, "restaurants", 5)).toEqual([]);
+    expect((await repo.socialOffersNear(kandy, "restaurants", 120)).map((o) => o.id)).toEqual(["s1"]);
+
+    await repo.patchSocial(acc.id, { status: "unavailable", lastPolledAt: 123 });
+    const patched = await repo.getSocial(acc.id);
+    expect(patched?.status).toBe("unavailable");
+    expect(patched?.lastPolledAt).toBe(123);
+    expect(patched?.offers).toHaveLength(3); // patch without offers keeps them
+
+    await repo.patchSocial(acc.id, { offers: [offer("s4")] });
+    expect((await repo.getSocial(acc.id))?.offers.map((o) => o.id)).toEqual(["s4"]);
+    expect(await repo.patchSocial("instagram:nobody", { status: "active" })).toBeUndefined();
+
+    // The store's own post wins over the same id from a web scan.
+    await repo.setScan("6.90,79.85", "restaurants", [offer("s4", { title: "From the web" })]);
+    expect((await repo.findOffer("s4"))?.title).toBe("Deal s4");
+
+    expect((await repo.allSocial()).map((a) => a.id)).toEqual([acc.id]);
+    await repo.removeSocial(acc.id);
+    expect(await repo.getSocial(acc.id)).toBeUndefined();
+    expect(await repo.socialOffersNear(colombo, "restaurants", 5)).toEqual([]);
+  });
+
+  it("keeps users, their synced data and sessions", async () => {
+    const u = await repo.createUser({ provider: "apple", sub: "apple-1", email: "a@privaterelay.appleid.com", name: null });
+    expect(u).toMatchObject({ appleSub: "apple-1", googleSub: null, watchlist: [], saved: [], used: [], prefs: null, changedAt: {} });
+    expect((await repo.findUser("apple", "apple-1"))?.id).toBe(u.id);
+    expect(await repo.findUser("google", "apple-1")).toBeUndefined();
+
+    // Fills blanks, never overwrites.
+    await repo.updateProfile(u.id, { name: "Nimal", email: "other@example.com", googleSub: "g-1" });
+    const p = await repo.getUser(u.id);
+    expect(p).toMatchObject({ name: "Nimal", email: "a@privaterelay.appleid.com", googleSub: "g-1" });
+    expect((await repo.findUser("google", "g-1"))?.id).toBe(u.id);
+
+    const at = "2026-12-01T10:00:00.000Z";
+    await repo.setUserData(u.id, { watchlist: [{ id: "w", kind: "store", label: "Keells" }], changedAt: { watchlist: at } });
+    await repo.setUserData(u.id, { prefs: { radiusKm: 2, interests: ["cafes"], expiryReminders: false }, changedAt: { prefs: at } });
+    const d = await repo.getUser(u.id);
+    expect(d?.watchlist).toHaveLength(1); // untouched by the second write
+    expect(d?.prefs?.radiusKm).toBe(2);
+    expect(d?.changedAt).toEqual({ watchlist: at, prefs: at });
+
+    await repo.createSession("hash-1", u.id, new Date(Date.now() + 60_000));
+    await repo.createSession("hash-old", u.id, new Date(Date.now() - 1000));
+    expect((await repo.sessionUser("hash-1"))?.id).toBe(u.id);
+    expect(await repo.sessionUser("hash-old")).toBeUndefined();
+    expect(await repo.sessionUser("nope")).toBeUndefined();
+
+    await repo.upsertDevice("d-user", { userId: u.id });
+    expect((await repo.devicesForUser(u.id)).map((x) => x.id)).toEqual(["d-user"]);
+
+    await repo.deleteSession("hash-1");
+    expect(await repo.sessionUser("hash-1")).toBeUndefined();
+
+    await repo.createSession("hash-2", u.id, new Date(Date.now() + 60_000));
+    await repo.deleteUser(u.id);
+    expect(await repo.getUser(u.id)).toBeUndefined();
+    expect(await repo.sessionUser("hash-2")).toBeUndefined();
+    expect((await repo.getDevice("d-user"))?.userId).toBeNull(); // the phone stays, unlinked
+  });
+});

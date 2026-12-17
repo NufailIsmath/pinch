@@ -1,0 +1,167 @@
+import * as AppleAuthentication from 'expo-apple-authentication';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, Platform, View } from 'react-native';
+import { Card } from '@/components/glass';
+import { Icon } from '@/components/icon';
+import { Tap } from '@/components/pressable';
+import { Text } from '@/components/text';
+import { availableProviders, deleteAccount, signInWithApple, signInWithGoogle, signOut, SignInCancelled } from '@/lib/auth';
+import { timeAgo } from '@/lib/format';
+import type { AuthProvider } from '@/lib/types';
+import { useApp } from '@/store/app';
+import { radius, useTheme } from '@/theme';
+
+const PROVIDER_LABEL: Record<AuthProvider, string> = { apple: 'Apple', google: 'Google' };
+
+/** Sign in so saved deals, the watchlist and preferences follow you to every phone. */
+export function AccountSection() {
+  const account = useApp((s) => s.account);
+  return account ? <SignedIn /> : <SignedOut />;
+}
+
+function SignedOut() {
+  const t = useTheme();
+  const [providers, setProviders] = useState<AuthProvider[] | null>(null);
+  const [busy, setBusy] = useState<AuthProvider | null>(null);
+
+  useEffect(() => {
+    void availableProviders().then(setProviders);
+  }, []);
+
+  const run = async (p: AuthProvider) => {
+    setBusy(p);
+    try {
+      await (p === 'apple' ? signInWithApple() : signInWithGoogle());
+    } catch (e) {
+      if (!(e instanceof SignInCancelled)) Alert.alert('Could not sign in', (e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <View style={{ gap: 14, paddingHorizontal: 20 }}>
+      <View style={{ gap: 4 }}>
+        <Text variant="headline">Your account</Text>
+        <Text variant="caption" tone="tertiary">
+          Sign in to keep saved deals, your watchlist and savings on every phone you use.
+        </Text>
+      </View>
+
+      {providers === null ? (
+        <ActivityIndicator color={t.textTertiary} style={{ alignSelf: 'flex-start' }} />
+      ) : providers.length === 0 ? (
+        <Card style={{ padding: 16 }}>
+          <Text variant="caption" tone="secondary">
+            {Platform.OS === 'web'
+              ? 'Sign-in is available in the iOS and Android apps.'
+              : 'Sign-in isn’t set up on this server yet. Everything stays on this phone for now.'}
+          </Text>
+        </Card>
+      ) : (
+        <View style={{ gap: 10 }}>
+          {providers.includes('apple') ? (
+            <AppleAuthentication.AppleAuthenticationButton
+              buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
+              buttonStyle={
+                t.scheme === 'dark'
+                  ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE
+                  : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK
+              }
+              cornerRadius={radius.pill}
+              style={{ height: 50, opacity: busy ? 0.5 : 1 }}
+              onPress={() => !busy && void run('apple')}
+            />
+          ) : null}
+          {providers.includes('google') ? (
+            <ProviderButton label="Continue with Google" busy={busy === 'google'} disabled={!!busy} onPress={() => void run('google')} />
+          ) : null}
+        </View>
+      )}
+    </View>
+  );
+}
+
+function ProviderButton({ label, onPress, busy, disabled }: { label: string; onPress: () => void; busy: boolean; disabled: boolean }) {
+  const t = useTheme();
+  return (
+    <Tap onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label}>
+      <View
+        style={{
+          height: 50,
+          borderRadius: radius.pill,
+          borderWidth: 1,
+          borderColor: t.hairline,
+          backgroundColor: t.fill,
+          alignItems: 'center',
+          justifyContent: 'center',
+          opacity: disabled && !busy ? 0.5 : 1,
+        }}>
+        {busy ? <ActivityIndicator color={t.text} /> : <Text variant="headline">{label}</Text>}
+      </View>
+    </Tap>
+  );
+}
+
+function SignedIn() {
+  const t = useTheme();
+  const account = useApp((s) => s.account)!;
+  const lastSyncedAt = useApp((s) => s.lastSyncedAt);
+  const pending = useApp((s) => s.dirty.length > 0);
+  const title = account.name || account.email || 'Signed in';
+  const initial = (account.name || account.email || '?').trim().charAt(0).toUpperCase();
+  const via = account.providers.map((p) => PROVIDER_LABEL[p]).join(' and ');
+
+  const confirmSignOut = () =>
+    Alert.alert('Sign out?', 'Your deals stay on this phone. Sign in again to sync them.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Sign out', onPress: () => void signOut() },
+    ]);
+
+  const confirmDelete = () =>
+    Alert.alert(
+      'Delete your account?',
+      'This removes your account and everything synced with it from Pinch. Deals on this phone stay until you remove them.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete account',
+          style: 'destructive',
+          onPress: () => void deleteAccount().catch((e: Error) => Alert.alert('Could not delete', e.message)),
+        },
+      ],
+    );
+
+  return (
+    <View style={{ gap: 10, paddingHorizontal: 20 }}>
+      <Text variant="headline">Your account</Text>
+      <Card>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16 }}>
+          <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: t.ink, alignItems: 'center', justifyContent: 'center' }}>
+            <Text variant="headline" tone="inverse">{initial}</Text>
+          </View>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text variant="headline" numberOfLines={1}>{title}</Text>
+            <Text variant="caption" tone="tertiary" numberOfLines={1}>
+              {pending ? 'Syncing…' : lastSyncedAt ? `Synced ${timeAgo(lastSyncedAt)}` : `Signed in with ${via}`}
+            </Text>
+          </View>
+          <Icon ios="checkmark.icloud" android="cloud_done" size={20} color={t.textTertiary} />
+        </View>
+        <Row label="Sign out" onPress={confirmSignOut} />
+        <Row label="Delete account" onPress={confirmDelete} subtle />
+      </Card>
+    </View>
+  );
+}
+
+function Row({ label, onPress, subtle }: { label: string; onPress: () => void; subtle?: boolean }) {
+  const t = useTheme();
+  return (
+    <Tap onPress={onPress} accessibilityRole="button">
+      <View style={{ paddingHorizontal: 16, paddingVertical: 14, borderTopWidth: 0.5, borderTopColor: t.hairline }}>
+        <Text variant="body" tone={subtle ? 'tertiary' : 'primary'}>{label}</Text>
+      </View>
+    </Tap>
+  );
+}

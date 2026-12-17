@@ -31,14 +31,14 @@ export type FollowInput = {
 const ORIGIN_RANK = { discovered: 0, manual: 1, connected: 2 } as const;
 
 /** Start following an account, or enrich one already followed. Never downgrades a connected account. */
-export function follow(input: FollowInput): SocialAccount {
+export async function follow(input: FollowInput): Promise<SocialAccount> {
   // Usernames on both networks are case-insensitive.
   const handle = input.handle.replace(/^@/, "").trim().toLowerCase();
   const id = accountId(input.platform, handle);
-  const cur = store.getSocial(id);
+  const cur = await store.getSocial(id);
   if (cur) {
     const upgrade = ORIGIN_RANK[input.origin] >= ORIGIN_RANK[cur.origin];
-    return store.patchSocial(id, {
+    return (await store.patchSocial(id, {
       name: upgrade ? input.name : cur.name,
       category: cur.category ?? input.category ?? null,
       lat: cur.lat ?? input.lat ?? null,
@@ -54,7 +54,7 @@ export function follow(input: FollowInput): SocialAccount {
           }
         : {}),
       ...(upgrade && input.token ? { status: "active" as const, lastError: null, lastPolledAt: null } : {}),
-    })!;
+    }))!;
   }
   return store.putSocial({
     id,
@@ -96,7 +96,7 @@ export function readerFor(acc: SocialAccount): ((limit: number) => Promise<Socia
 export async function pollAccount(acc: SocialAccount): Promise<Offer[]> {
   const read = readerFor(acc);
   if (!read) {
-    store.patchSocial(acc.id, { status: "needs_connection", lastPolledAt: Date.now() });
+    await store.patchSocial(acc.id, { status: "needs_connection", lastPolledAt: Date.now() });
     return [];
   }
   let posts: SocialPost[];
@@ -106,7 +106,7 @@ export async function pollAccount(acc: SocialAccount): Promise<Offer[]> {
     const e = err instanceof GraphError ? err : null;
     const status: SocialAccount["status"] =
       e?.kind === "auth" ? "needs_connection" : e?.kind === "not_found" || e?.kind === "permission" ? "unavailable" : acc.status;
-    store.patchSocial(acc.id, { status, lastError: (err as Error).message.slice(0, 200), lastPolledAt: Date.now() });
+    await store.patchSocial(acc.id, { status, lastError: (err as Error).message.slice(0, 200), lastPolledAt: Date.now() });
     if (!e || e.kind === "other") console.warn(`[social] ${acc.id}:`, (err as Error).message);
     return [];
   }
@@ -119,7 +119,7 @@ export async function pollAccount(acc: SocialAccount): Promise<Offer[]> {
 
   const byId = new Map<string, Offer>();
   for (const o of [...found, ...acc.offers]) if (!byId.has(o.id) && !isExpired(o)) byId.set(o.id, o);
-  store.patchSocial(acc.id, {
+  await store.patchSocial(acc.id, {
     status: "active",
     lastError: null,
     lastPolledAt: Date.now(),
@@ -139,8 +139,7 @@ const near = (a: SocialAccount, geo: Geo, radiusKm: number) =>
 /** Poll accounts that are due. Optionally only those near a point. */
 export async function pollDue(opts: { geo?: Geo; radiusKm?: number; limit?: number } = {}): Promise<number> {
   const now = Date.now();
-  const queue = store
-    .allSocial()
+  const queue = (await store.allSocial())
     .filter((a) => due(a, now) && (!opts.geo || near(a, opts.geo, opts.radiusKm ?? 5)))
     // Connected businesses first, then the longest-unpolled.
     .sort((a, b) => ORIGIN_RANK[b.origin] - ORIGIN_RANK[a.origin] || (a.lastPolledAt ?? 0) - (b.lastPolledAt ?? 0))
@@ -149,7 +148,7 @@ export async function pollDue(opts: { geo?: Geo; radiusKm?: number; limit?: numb
   const worker = async () => {
     while (queue.length && !isThrottled()) {
       const acc = queue.shift()!;
-      await pollAccount(store.getSocial(acc.id) ?? acc).catch((e) => console.warn("[social]", e));
+      await pollAccount((await store.getSocial(acc.id)) ?? acc).catch((e) => console.warn("[social]", e));
       done++;
     }
   };
@@ -158,17 +157,8 @@ export async function pollDue(opts: { geo?: Geo; radiusKm?: number; limit?: numb
 }
 
 /** Live social offers around a point, for the feed. */
-export function socialOffersNear(geo: Geo, category: Category, radiusKm: number): Offer[] {
-  const out: Offer[] = [];
-  for (const a of store.allSocial()) {
-    if (!a.offers.length) continue;
-    for (const o of a.offers) {
-      if (o.category !== category || isExpired(o) || o.lat == null || o.lng == null) continue;
-      if (distanceKm(geo, { lat: o.lat, lng: o.lng }) <= radiusKm * 1.25) out.push(o);
-    }
-  }
-  return out;
-}
+export const socialOffersNear = (geo: Geo, category: Category, radiusKm: number): Promise<Offer[]> =>
+  store.socialOffersNear(geo, category, radiusKm * 1.25);
 
 /** Strip secrets before an account leaves the server. */
 export const publicAccount = ({ token, seenPostIds, offers, ...rest }: SocialAccount) => ({

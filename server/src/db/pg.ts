@@ -1,0 +1,315 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import postgres, { type Sql, type TransactionSql } from "postgres";
+
+type Q = Sql | TransactionSql;
+import type { AuthProvider, Category, Device, Geo, Offer, SocialAccount, User, UserData } from "../types.js";
+import { isExpiredOffer, type NewUser, type Repo, type ScanEntry } from "./repo.js";
+
+const MIGRATIONS = join(dirname(fileURLToPath(import.meta.url)), "migrations");
+
+type Json = Parameters<Sql["json"]>[0];
+const j = (v: unknown) => v as Json;
+
+type DeviceRow = {
+  id: string;
+  user_id: string | null;
+  push_token: string | null;
+  location: Device["location"];
+  radius_km: number;
+  interests: Device["interests"];
+  watchlist: Device["watchlist"];
+  alerts: Device["alerts"];
+  notified_offer_ids: string[];
+  updated_at: Date;
+};
+
+type UserRow = {
+  id: string;
+  apple_sub: string | null;
+  google_sub: string | null;
+  email: string | null;
+  name: string | null;
+  watchlist: User["watchlist"];
+  saved: User["saved"];
+  used: User["used"];
+  prefs: User["prefs"];
+  changed_at: User["changedAt"];
+  created_at: Date;
+};
+
+const toDevice = (r: DeviceRow): Device => ({
+  id: r.id,
+  userId: r.user_id,
+  pushToken: r.push_token,
+  location: r.location,
+  radiusKm: Number(r.radius_km),
+  interests: r.interests,
+  watchlist: r.watchlist,
+  alerts: r.alerts,
+  notifiedOfferIds: r.notified_offer_ids,
+  updatedAt: r.updated_at.toISOString(),
+});
+
+const toUser = (r: UserRow): User => ({
+  id: r.id,
+  appleSub: r.apple_sub,
+  googleSub: r.google_sub,
+  email: r.email,
+  name: r.name,
+  watchlist: r.watchlist,
+  saved: r.saved,
+  used: r.used,
+  prefs: r.prefs,
+  changedAt: r.changed_at,
+  createdAt: r.created_at.toISOString(),
+});
+
+const offerRows = (offers: Offer[], scope: string, accountId: string | null) =>
+  offers.map((o, position) => ({
+    id: o.id,
+    scope,
+    account_id: accountId,
+    position,
+    category: o.category,
+    valid_until: o.validUntil,
+    lat: o.lat,
+    lng: o.lng,
+    data: o,
+  }));
+
+const webScope = (cell: string, category: Category) => `web:${cell}|${category}`;
+const socialScope = (id: string) => `social:${id}`;
+
+/** Postgres + PostGIS. Runs its migrations on start. */
+export class PgRepo implements Repo {
+  readonly kind = "postgres" as const;
+  readonly sql: Sql;
+
+  constructor(url: string, opts: { max?: number } = {}) {
+    this.sql = postgres(url, { max: opts.max ?? 10, onnotice: () => {} });
+  }
+
+  /** Apply any migration in ./migrations not yet recorded. Safe to run from several servers at once. */
+  async init() {
+    await this.sql.begin(async (tx) => {
+      await tx`select pg_advisory_xact_lock(4206967)`;
+      await tx`create table if not exists schema_migrations (name text primary key, applied_at timestamptz not null default now())`;
+      const done = new Set((await tx<{ name: string }[]>`select name from schema_migrations`).map((r) => r.name));
+      for (const file of readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql")).sort()) {
+        if (done.has(file)) continue;
+        await tx.unsafe(readFileSync(join(MIGRATIONS, file), "utf8"));
+        await tx`insert into schema_migrations (name) values (${file})`;
+        console.log(`[db] applied ${file}`);
+      }
+    });
+  }
+
+  async close() {
+    await this.sql.end({ timeout: 5 });
+  }
+
+  // Devices
+
+  async getDevice(id: string) {
+    const [r] = await this.sql<DeviceRow[]>`select * from devices where id = ${id}`;
+    return r && toDevice(r);
+  }
+
+  async upsertDevice(id: string, patch: Partial<Omit<Device, "id">>) {
+    const cur = await this.getDevice(id);
+    const d = { ...cur, ...patch };
+    const [r] = await this.sql<DeviceRow[]>`
+      insert into devices (id, user_id, push_token, location, radius_km, interests, watchlist, alerts, notified_offer_ids, updated_at)
+      values (
+        ${id}, ${d.userId ?? null}, ${d.pushToken ?? null}, ${d.location ? this.sql.json(j(d.location)) : null},
+        ${d.radiusKm ?? 5}, ${d.interests ?? []}::text[], ${this.sql.json(j(d.watchlist ?? []))},
+        ${this.sql.json(j(d.alerts ?? []))}, ${d.notifiedOfferIds ?? []}::text[], now()
+      )
+      on conflict (id) do update set
+        user_id = excluded.user_id, push_token = excluded.push_token, location = excluded.location,
+        radius_km = excluded.radius_km, interests = excluded.interests, watchlist = excluded.watchlist,
+        alerts = excluded.alerts, notified_offer_ids = excluded.notified_offer_ids, updated_at = now()
+      returning *`;
+    return toDevice(r);
+  }
+
+  async allDevices() {
+    return (await this.sql<DeviceRow[]>`select * from devices`).map(toDevice);
+  }
+
+  async devicesForUser(userId: string) {
+    return (await this.sql<DeviceRow[]>`select * from devices where user_id = ${userId}`).map(toDevice);
+  }
+
+  // Discovery cache
+
+  async getScan(cell: string, category: Category): Promise<ScanEntry | undefined> {
+    const [scan] = await this.sql<{ fetched_at: Date }[]>`
+      select fetched_at from area_scans where cell = ${cell} and category = ${category}`;
+    if (!scan) return undefined;
+    const rows = await this.sql<{ data: Offer }[]>`
+      select data from offers where scope = ${webScope(cell, category)} order by position`;
+    return { offers: rows.map((r) => r.data), fetchedAt: scan.fetched_at.getTime() };
+  }
+
+  async setScan(cell: string, category: Category, offers: Offer[]) {
+    const scope = webScope(cell, category);
+    await this.sql.begin(async (tx) => {
+      await tx`delete from offers where scope = ${scope}`;
+      await this.insertOffers(tx, offerRows(offers, scope, null));
+      await tx`
+        insert into area_scans (cell, category, fetched_at) values (${cell}, ${category}, now())
+        on conflict (cell, category) do update set fetched_at = now()`;
+    });
+  }
+
+  private async insertOffers(tx: Q, rows: ReturnType<typeof offerRows>) {
+    if (!rows.length) return;
+    await tx`
+      insert into offers (id, scope, account_id, position, category, valid_until, lat, lng, data)
+      select id, scope, account_id, position, category, valid_until, lat, lng, data
+      from jsonb_to_recordset(${tx.json(j(rows))}) as x(
+        id text, scope text, account_id text, position int, category text,
+        valid_until text, lat double precision, lng double precision, data jsonb
+      )`;
+  }
+
+  async findOffer(id: string) {
+    // A store's own post beats the same deal found on the web; newest first.
+    const [r] = await this.sql<{ data: Offer }[]>`
+      select data from offers where id = ${id}
+      order by (account_id is null), found_at desc limit 1`;
+    return r?.data;
+  }
+
+  // Social
+
+  private async withOffers(rows: { id: string; data: SocialAccount }[]) {
+    if (!rows.length) return [];
+    const offers = await this.sql<{ account_id: string; data: Offer }[]>`
+      select account_id, data from offers
+      where account_id = any(${rows.map((r) => r.id)}::text[]) order by position`;
+    const byAccount = new Map<string, Offer[]>();
+    for (const o of offers) byAccount.set(o.account_id, [...(byAccount.get(o.account_id) ?? []), o.data]);
+    return rows.map((r) => ({ ...r.data, id: r.id, offers: byAccount.get(r.id) ?? [] }));
+  }
+
+  async getSocial(id: string) {
+    const rows = await this.sql<{ id: string; data: SocialAccount }[]>`select id, data from social_accounts where id = ${id}`;
+    return (await this.withOffers(rows))[0];
+  }
+
+  async allSocial() {
+    return this.withOffers(await this.sql<{ id: string; data: SocialAccount }[]>`select id, data from social_accounts`);
+  }
+
+  private async writeAccount(tx: Q, acc: SocialAccount) {
+    const { offers: _offers, ...data } = acc;
+    await tx`
+      insert into social_accounts (id, data, status, last_polled_at)
+      values (${acc.id}, ${tx.json(j(data))}, ${acc.status}, ${acc.lastPolledAt})
+      on conflict (id) do update set data = excluded.data, status = excluded.status, last_polled_at = excluded.last_polled_at`;
+  }
+
+  async putSocial(acc: SocialAccount) {
+    await this.sql.begin(async (tx) => {
+      await this.writeAccount(tx, acc);
+      await tx`delete from offers where account_id = ${acc.id}`;
+      await this.insertOffers(tx, offerRows(acc.offers, socialScope(acc.id), acc.id));
+    });
+    return acc;
+  }
+
+  async patchSocial(id: string, patch: Partial<SocialAccount>) {
+    const cur = await this.getSocial(id);
+    if (!cur) return undefined;
+    const next = { ...cur, ...patch, id };
+    if (patch.offers) return this.putSocial(next);
+    await this.writeAccount(this.sql, next);
+    return next;
+  }
+
+  async removeSocial(id: string) {
+    await this.sql`delete from social_accounts where id = ${id}`;
+  }
+
+  async socialOffersNear(geo: Geo, category: Category, radiusKm: number) {
+    const rows = await this.sql<{ data: Offer }[]>`
+      select data from offers
+      where account_id is not null and category = ${category}
+        and st_dwithin(location, st_setsrid(st_makepoint(${geo.lng}, ${geo.lat}), 4326)::geography, ${radiusKm * 1000})
+      order by position`;
+    return rows.map((r) => r.data).filter((o) => !isExpiredOffer(o));
+  }
+
+  // Users
+
+  async findUser(provider: AuthProvider, sub: string) {
+    const [r] =
+      provider === "apple"
+        ? await this.sql<UserRow[]>`select * from users where apple_sub = ${sub}`
+        : await this.sql<UserRow[]>`select * from users where google_sub = ${sub}`;
+    return r && toUser(r);
+  }
+
+  async getUser(id: string) {
+    const [r] = await this.sql<UserRow[]>`select * from users where id = ${id}`;
+    return r && toUser(r);
+  }
+
+  async createUser(input: NewUser) {
+    const [r] = await this.sql<UserRow[]>`
+      insert into users (apple_sub, google_sub, email, name)
+      values (${input.provider === "apple" ? input.sub : null}, ${input.provider === "google" ? input.sub : null}, ${input.email}, ${input.name})
+      returning *`;
+    return toUser(r);
+  }
+
+  async updateProfile(id: string, patch: Partial<Pick<User, "appleSub" | "googleSub" | "email" | "name">>) {
+    const [r] = await this.sql<UserRow[]>`
+      update users set
+        apple_sub = coalesce(apple_sub, ${patch.appleSub ?? null}),
+        google_sub = coalesce(google_sub, ${patch.googleSub ?? null}),
+        email = coalesce(email, ${patch.email ?? null}),
+        name = coalesce(name, ${patch.name ?? null})
+      where id = ${id} returning *`;
+    return r && toUser(r);
+  }
+
+  async setUserData(id: string, data: Partial<UserData>) {
+    const json = (v: unknown) => (v === undefined ? null : this.sql.json(j(v)));
+    const [r] = await this.sql<UserRow[]>`
+      update users set
+        watchlist = coalesce(${json(data.watchlist)}::jsonb, watchlist),
+        saved = coalesce(${json(data.saved)}::jsonb, saved),
+        used = coalesce(${json(data.used)}::jsonb, used),
+        prefs = case when ${data.prefs !== undefined} then ${json(data.prefs)}::jsonb else prefs end,
+        changed_at = changed_at || ${this.sql.json(j(data.changedAt ?? {}))}::jsonb
+      where id = ${id} returning *`;
+    return r && toUser(r);
+  }
+
+  async deleteUser(id: string) {
+    // Sessions go with the user (cascade); devices are kept but unlinked.
+    await this.sql`delete from users where id = ${id}`;
+  }
+
+  // Sessions
+
+  async createSession(tokenHash: string, userId: string, expiresAt: Date) {
+    await this.sql`insert into sessions (token_hash, user_id, expires_at) values (${tokenHash}, ${userId}, ${expiresAt}::timestamptz)`;
+  }
+
+  async sessionUser(tokenHash: string) {
+    const [r] = await this.sql<UserRow[]>`
+      select u.* from sessions s join users u on u.id = s.user_id
+      where s.token_hash = ${tokenHash} and s.expires_at > now()`;
+    return r && toUser(r);
+  }
+
+  async deleteSession(tokenHash: string) {
+    await this.sql`delete from sessions where token_hash = ${tokenHash}`;
+  }
+}

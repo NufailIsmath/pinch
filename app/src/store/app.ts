@@ -1,12 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
-import type { Category, Geo, Offer, WatchItem } from '@/lib/types';
+import { decide, keysOf, threeWay, type ListField, type SyncMeta } from '@/lib/sync-merge';
+import { SYNC_FIELDS, type Account, type AccountData, type Category, type Geo, type Offer, type Saved, type SyncField, type Used, type WatchItem } from '@/lib/types';
 
 const rid = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
-type Saved = { offer: Offer; savedAt: string; reminderId?: string };
-type Used = { offerId: string; title: string; saved: number; currency: string | null; at: string };
 
 type State = {
   deviceId: string;
@@ -19,6 +18,17 @@ type State = {
   recentQueries: string[];
   used: Used[];
   expiryReminders: boolean;
+  /** Signed-in account (the session token itself lives in secure storage). */
+  account: Account | null;
+  /** When each synced field last changed on this phone. */
+  changedAt: Partial<Record<SyncField, string>>;
+  /** Fields changed here and not yet accepted by the server. */
+  dirty: SyncField[];
+  /** Server's changedAt per field when this phone last matched it. */
+  remoteAt: Partial<Record<SyncField, string>>;
+  /** Item keys per list when this phone last matched the server. */
+  base: Partial<Record<ListField, string[]>>;
+  lastSyncedAt: string | null;
 
   completeOnboarding: (interests: Category[]) => void;
   setRadius: (km: number) => void;
@@ -31,6 +41,24 @@ type State = {
   pushQuery: (q: string) => void;
   markUsed: (o: Offer) => void;
   setExpiryReminders: (v: boolean) => void;
+  setAccount: (a: Account | null) => void;
+  /** Take the server's copy of each field it has newer than ours (all of them when forced). */
+  applyRemote: (data: AccountData, opts?: { force?: boolean }) => void;
+  /** The server accepted these fields as sent (their times and, for lists, item keys). */
+  markPushed: (
+    sent: { changedAt: Partial<Record<SyncField, string>>; keys: Partial<Record<ListField, string[]>> },
+    accepted: SyncField[],
+  ) => void;
+};
+
+const now = () => new Date().toISOString();
+/** Patch that records a local change to synced fields. */
+const touch = (s: { changedAt: State['changedAt']; dirty: SyncField[] }, ...fields: SyncField[]) => {
+  const at = now();
+  return {
+    changedAt: { ...s.changedAt, ...Object.fromEntries(fields.map((f) => [f, at])) },
+    dirty: [...new Set([...s.dirty, ...fields])],
+  };
 };
 
 export const useApp = create<State>()(
@@ -46,19 +74,29 @@ export const useApp = create<State>()(
       recentQueries: [],
       used: [],
       expiryReminders: true,
+      account: null,
+      changedAt: {},
+      dirty: [],
+      remoteAt: {},
+      base: {},
+      lastSyncedAt: null,
 
-      completeOnboarding: (interests) => set({ onboarded: true, interests: interests.length ? interests : get().interests }),
-      setRadius: (radiusKm) => set({ radiusKm }),
+      completeOnboarding: (interests) =>
+        set((s) => ({ onboarded: true, interests: interests.length ? interests : s.interests, ...touch(s, 'prefs') })),
+      setRadius: (radiusKm) => set((s) => ({ radiusKm, ...touch(s, 'prefs') })),
       toggleInterest: (c) =>
-        set((s) => ({ interests: s.interests.includes(c) ? s.interests.filter((x) => x !== c) : [...s.interests, c] })),
+        set((s) => ({
+          interests: s.interests.includes(c) ? s.interests.filter((x) => x !== c) : [...s.interests, c],
+          ...touch(s, 'prefs'),
+        })),
       setLocation: (location) => set({ location }),
       toggleSaved: (o) => {
         const exists = !!get().saved[o.id];
         set((s) => {
           const saved = { ...s.saved };
           if (exists) delete saved[o.id];
-          else saved[o.id] = { offer: o, savedAt: new Date().toISOString() };
-          return { saved };
+          else saved[o.id] = { offer: o, savedAt: now() };
+          return { saved, ...touch(s, 'saved') };
         });
         return !exists;
       },
@@ -67,18 +105,81 @@ export const useApp = create<State>()(
       addWatch: (item) => {
         const label = item.label.trim();
         if (!label || get().watchlist.some((w) => w.kind === item.kind && w.label.toLowerCase() === label.toLowerCase())) return;
-        set((s) => ({ watchlist: [{ ...item, label, id: rid() }, ...s.watchlist] }));
+        set((s) => ({ watchlist: [{ ...item, label, id: rid() }, ...s.watchlist], ...touch(s, 'watchlist') }));
       },
-      removeWatch: (id) => set((s) => ({ watchlist: s.watchlist.filter((w) => w.id !== id) })),
+      removeWatch: (id) => set((s) => ({ watchlist: s.watchlist.filter((w) => w.id !== id), ...touch(s, 'watchlist') })),
       pushQuery: (q) => set((s) => ({ recentQueries: [q, ...s.recentQueries.filter((x) => x !== q)].slice(0, 6) })),
       markUsed: (o) => {
         if (get().used.some((u) => u.offerId === o.id)) return;
         const saved = o.originalPrice != null && o.price != null ? Math.max(0, o.originalPrice - o.price) : 0;
-        set((s) => ({ used: [{ offerId: o.id, title: o.title, saved, currency: o.currency, at: new Date().toISOString() }, ...s.used] }));
+        set((s) => ({ used: [{ offerId: o.id, title: o.title, saved, currency: o.currency, at: now() }, ...s.used], ...touch(s, 'used') }));
       },
-      setExpiryReminders: (expiryReminders) => set({ expiryReminders }),
+      setExpiryReminders: (expiryReminders) => set((s) => ({ expiryReminders, ...touch(s, 'prefs') })),
+      setAccount: (account) => set(account ? { account } : { account: null, dirty: [], remoteAt: {}, base: {}, lastSyncedAt: null }),
+      applyRemote: (data, opts) =>
+        set((s) => {
+          const meta: SyncMeta = { changedAt: s.changedAt, dirty: s.dirty, remoteAt: s.remoteAt, base: s.base };
+          const patch: Partial<State> = {};
+          const changedAt = { ...s.changedAt };
+          const remoteAt = { ...s.remoteAt };
+          const base = { ...s.base };
+          let dirty = s.dirty;
+          const stamp = now();
+
+          for (const f of SYNC_FIELDS) {
+            const at = data.changedAt[f];
+            const d = decide(f, meta, at, opts?.force);
+            if (d === 'keep') {
+              if (at) remoteAt[f] = at;
+              continue;
+            }
+            remoteAt[f] = at;
+            if (d === 'adopt') {
+              changedAt[f] = at;
+              dirty = dirty.filter((x) => x !== f);
+            } else {
+              // Both phones changed this list: keep both sides' edits and send the result back.
+              changedAt[f] = stamp;
+            }
+            const merge = d === 'merge';
+            if (f === 'watchlist') {
+              patch.watchlist = merge ? threeWay('watchlist', s.base.watchlist ?? [], s.watchlist, data.watchlist) : data.watchlist;
+              if (!merge) base.watchlist = keysOf('watchlist', data.watchlist);
+            } else if (f === 'saved') {
+              const local = Object.values(s.saved).map(({ offer, savedAt }) => ({ offer, savedAt }));
+              const next = merge ? threeWay('saved', s.base.saved ?? [], local, data.saved) : data.saved;
+              // Keep this phone's scheduled reminders for deals it already had.
+              patch.saved = Object.fromEntries(next.map((x) => [x.offer.id, { ...x, reminderId: s.saved[x.offer.id]?.reminderId }]));
+              if (!merge) base.saved = keysOf('saved', data.saved);
+            } else if (f === 'used') {
+              patch.used = merge ? threeWay('used', s.base.used ?? [], s.used, data.used) : data.used;
+              if (!merge) base.used = keysOf('used', data.used);
+            } else if (data.prefs) {
+              patch.radiusKm = data.prefs.radiusKm;
+              patch.interests = data.prefs.interests;
+              patch.expiryReminders = data.prefs.expiryReminders;
+            }
+          }
+          return { ...patch, changedAt, remoteAt, base, dirty, lastSyncedAt: stamp };
+        }),
+      markPushed: (sent, accepted) =>
+        set((s) => {
+          const remoteAt = { ...s.remoteAt };
+          const base = { ...s.base };
+          for (const f of accepted) {
+            remoteAt[f] = sent.changedAt[f];
+            if (f !== 'prefs') base[f] = sent.keys[f] ?? [];
+          }
+          return {
+            remoteAt,
+            base,
+            // A field edited again while the request was in flight stays dirty.
+            dirty: s.dirty.filter((f) => !accepted.includes(f) || s.changedAt[f] !== sent.changedAt[f]),
+            lastSyncedAt: now(),
+          };
+        }),
     }),
-    { name: 'pinch-app', storage: createJSONStorage(() => AsyncStorage), version: 1 },
+    { name: 'pinch-app', storage: createJSONStorage(() => AsyncStorage), version: 2, migrate: (old) => ({ changedAt: {}, dirty: [], remoteAt: {}, base: {}, account: null, lastSyncedAt: null, ...(old as object) }) as unknown as State },
   ),
 );
 

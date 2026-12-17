@@ -1,10 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { heuristicIntent } from "../src/ai/intent.js";
 import { demoOffers } from "../src/sources/demo.js";
 import { applyIntent, daysLeft, normalise } from "../src/sources/offers.js";
 import { watchMatches } from "../src/jobs/hunter.js";
 import { distanceKm } from "../src/lib/geo.js";
 import { countryCode, localCurrency } from "../src/lib/currency.js";
+import { store } from "../src/store.js";
+
+// No-op for the file store; runs migrations when DATABASE_URL is set.
+beforeAll(() => store.init());
 
 const colombo = { lat: 6.9271, lng: 79.8612, city: "Colombo", country: "Sri Lanka" };
 

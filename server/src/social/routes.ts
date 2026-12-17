@@ -122,7 +122,7 @@ social.get("/v1/social/callback", async (c) => {
         token: seal(p.access_token),
         ownerUserId: me.id,
       };
-      const fb = follow({ ...common, platform: "facebook", handle: p.id });
+      const fb = await follow({ ...common, platform: "facebook", handle: p.id });
       connected.push(p.name);
       // New posts arrive by webhook instead of waiting for the next poll.
       await graph(`${p.id}/subscribed_apps`, { subscribed_fields: "feed" }, p.access_token, { method: "POST" }).catch((e) =>
@@ -132,7 +132,7 @@ social.get("/v1/social/callback", async (c) => {
 
       const ig = p.instagram_business_account;
       if (ig?.username) {
-        const acc = follow({ ...common, platform: "instagram", handle: ig.username, igUserId: ig.id });
+        const acc = await follow({ ...common, platform: "instagram", handle: ig.username, igUserId: ig.id });
         connected.push(`@${ig.username}`);
         void pollAccount(acc).catch(() => {});
       }
@@ -168,8 +168,10 @@ function schedulePoll(id: string) {
     id,
     setTimeout(() => {
       pending.delete(id);
-      const acc = store.getSocial(id);
-      if (acc) void pollAccount(acc).catch(() => {});
+      void store
+        .getSocial(id)
+        .then((acc) => acc && pollAccount(acc))
+        .catch(() => {});
     }, 60_000),
   );
 }
@@ -194,7 +196,7 @@ social.post("/v1/social/webhook", async (c) => {
         (ch) => ch.field === "feed" && ["post", "status", "photo", "video", "share"].includes(ch.value?.item ?? "") && ch.value?.verb !== "remove",
       );
       const id = accountId("facebook", e.id);
-      if (relevant && store.getSocial(id)) schedulePoll(id);
+      if (relevant && (await store.getSocial(id))) schedulePoll(id);
     }
   }
   // Always 200 quickly, or Meta retries and eventually disables the subscription.
@@ -213,9 +215,9 @@ async function signedUser(c: { req: { parseBody: () => Promise<Record<string, un
 social.post("/v1/social/deauthorize", async (c) => {
   const userId = await signedUser(c);
   if (!userId) return c.text("bad request", 400);
-  for (const a of store.allSocial()) {
+  for (const a of await store.allSocial()) {
     if (a.ownerUserId !== userId) continue;
-    store.patchSocial(a.id, { token: null, igUserId: a.platform === "instagram" ? null : a.igUserId, ownerUserId: null, origin: "discovered" });
+    await store.patchSocial(a.id, { token: null, igUserId: a.platform === "instagram" ? null : a.igUserId, ownerUserId: null, origin: "discovered" });
   }
   return c.text("ok");
 });
@@ -224,7 +226,7 @@ social.post("/v1/social/deauthorize", async (c) => {
 social.post("/v1/social/data-deletion", async (c) => {
   const userId = await signedUser(c);
   if (!userId) return c.text("bad request", 400);
-  for (const a of store.allSocial()) if (a.ownerUserId === userId) store.removeSocial(a.id);
+  for (const a of await store.allSocial()) if (a.ownerUserId === userId) await store.removeSocial(a.id);
   const code = createHash("sha256").update(`${userId}:${Date.now()}`).digest("hex").slice(0, 16);
   return c.json({ url: `${config.publicUrl}/v1/social/data-deletion/${code}`, confirmation_code: code });
 });
@@ -245,7 +247,7 @@ function isAdmin(header: string | undefined) {
 social.use("/v1/social/accounts/*", async (c, next) => (isAdmin(c.req.header("authorization")) ? next() : c.json({ error: "unauthorized" }, 401)));
 social.use("/v1/social/accounts", async (c, next) => (isAdmin(c.req.header("authorization")) ? next() : c.json({ error: "unauthorized" }, 401)));
 
-social.get("/v1/social/accounts", (c) => c.json(store.allSocial().map(publicAccount)));
+social.get("/v1/social/accounts", async (c) => c.json((await store.allSocial()).map(publicAccount)));
 
 const FollowBody = z.object({
   platform: z.enum(["instagram", "facebook"]),
@@ -260,20 +262,20 @@ const FollowBody = z.object({
 social.post("/v1/social/accounts", async (c) => {
   const body = FollowBody.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: body.error.issues[0]?.message ?? "invalid body" }, 400);
-  const acc = follow({ ...body.data, origin: "manual" });
+  const acc = await follow({ ...body.data, origin: "manual" });
   const found = await pollAccount(acc).catch(() => []);
-  return c.json({ account: publicAccount(store.getSocial(acc.id)!), newOffers: found.length }, 201);
+  return c.json({ account: publicAccount((await store.getSocial(acc.id))!), newOffers: found.length }, 201);
 });
 
 social.post("/v1/social/accounts/:id/poll", async (c) => {
-  const acc = store.getSocial(c.req.param("id"));
+  const acc = await store.getSocial(c.req.param("id"));
   if (!acc) return c.json({ error: "not found" }, 404);
   const found = await pollAccount({ ...acc, lastPolledAt: null });
-  return c.json({ account: publicAccount(store.getSocial(acc.id)!), newOffers: found.length });
+  return c.json({ account: publicAccount((await store.getSocial(acc.id))!), newOffers: found.length });
 });
 
-social.delete("/v1/social/accounts/:id", (c) => {
-  if (!store.getSocial(c.req.param("id"))) return c.json({ error: "not found" }, 404);
-  store.removeSocial(c.req.param("id"));
+social.delete("/v1/social/accounts/:id", async (c) => {
+  if (!(await store.getSocial(c.req.param("id")))) return c.json({ error: "not found" }, 404);
+  await store.removeSocial(c.req.param("id"));
   return c.json({ ok: true });
 });

@@ -1,4 +1,5 @@
 import { Platform, ScrollView, Switch, View } from 'react-native';
+import { AccountSection } from '@/components/account-section';
 import { Chip } from '@/components/chips';
 import { Segmented } from '@/components/segmented';
 import { Text } from '@/components/text';
@@ -15,6 +16,8 @@ export default function Settings() {
   return (
     <ScrollView style={{ backgroundColor: Platform.OS === 'ios' ? 'transparent' : t.background }} contentContainerStyle={{ paddingVertical: 28, gap: 28 }}>
       <Text variant="title" style={{ paddingHorizontal: 20 }}>Preferences</Text>
+
+      <AccountSection />
 
       <View style={{ gap: 10 }}>
         <View style={{ paddingHorizontal: 20 }}>
@@ -43,7 +46,13 @@ export default function Settings() {
           <Text variant="headline">Expiry reminders</Text>
           <Text variant="caption" tone="tertiary">A reminder the day before a saved deal ends</Text>
         </View>
-        <Switch value={expiryReminders} onValueChange={setExpiryReminders} trackColor={{ true: t.ink }} />
+        <Switch
+          value={expiryReminders}
+          onValueChange={setExpiryReminders}
+          trackColor={{ true: t.ink, false: t.fill }}
+          // iOS draws its own white thumb; elsewhere the default is a teal that isn't in our palette.
+          thumbColor={Platform.OS === 'ios' ? undefined : expiryReminders ? t.canvas : '#FFFFFF'}
+        />
       </View>
 
       <Text variant="caption" tone="tertiary" style={{ textAlign: 'center' }}>{API_URL}</Text>

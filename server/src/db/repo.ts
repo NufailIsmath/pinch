@@ -1,0 +1,68 @@
+import type { AuthProvider, Category, Device, Geo, Offer, SocialAccount, User, UserData } from "../types.js";
+
+export type ScanEntry = { offers: Offer[]; fetchedAt: number };
+
+export type NewUser = { provider: AuthProvider; sub: string; email: string | null; name: string | null };
+
+/**
+ * Everything the server keeps. Two implementations:
+ * - MemoryRepo: a JSON file on disk, zero setup (the default).
+ * - PgRepo: Postgres + PostGIS, used when DATABASE_URL is set.
+ */
+export interface Repo {
+  readonly kind: "memory" | "postgres";
+  init(): Promise<void>;
+  close(): Promise<void>;
+
+  // Devices
+  getDevice(id: string): Promise<Device | undefined>;
+  upsertDevice(id: string, patch: Partial<Omit<Device, "id">>): Promise<Device>;
+  allDevices(): Promise<Device[]>;
+  devicesForUser(userId: string): Promise<Device[]>;
+
+  // Web discovery results, cached per ~5 km cell and category
+  getScan(cell: string, category: Category): Promise<ScanEntry | undefined>;
+  setScan(cell: string, category: Category, offers: Offer[]): Promise<void>;
+  findOffer(id: string): Promise<Offer | undefined>;
+
+  // Social accounts and the offers read from their posts
+  getSocial(id: string): Promise<SocialAccount | undefined>;
+  allSocial(): Promise<SocialAccount[]>;
+  putSocial(acc: SocialAccount): Promise<SocialAccount>;
+  patchSocial(id: string, patch: Partial<SocialAccount>): Promise<SocialAccount | undefined>;
+  removeSocial(id: string): Promise<void>;
+  /** Live social offers of a category within radiusKm of a point (not expired). */
+  socialOffersNear(geo: Geo, category: Category, radiusKm: number): Promise<Offer[]>;
+
+  // Accounts
+  findUser(provider: AuthProvider, sub: string): Promise<User | undefined>;
+  getUser(id: string): Promise<User | undefined>;
+  createUser(input: NewUser): Promise<User>;
+  /** Fill in profile fields (email, name, second provider) without overwriting what's known. */
+  updateProfile(id: string, patch: Partial<Pick<User, "appleSub" | "googleSub" | "email" | "name">>): Promise<User | undefined>;
+  setUserData(id: string, data: Partial<UserData>): Promise<User | undefined>;
+  deleteUser(id: string): Promise<void>;
+
+  // Sessions (opaque tokens; only their SHA-256 is stored)
+  createSession(tokenHash: string, userId: string, expiresAt: Date): Promise<void>;
+  sessionUser(tokenHash: string): Promise<User | undefined>;
+  deleteSession(tokenHash: string): Promise<void>;
+}
+
+export const emptyUserData = (): UserData => ({ watchlist: [], saved: [], used: [], prefs: null, changedAt: {} });
+
+export const newDevice = (id: string): Device => ({
+  id,
+  userId: null,
+  pushToken: null,
+  location: null,
+  radiusKm: 5,
+  interests: [],
+  watchlist: [],
+  alerts: [],
+  notifiedOfferIds: [],
+  updatedAt: new Date().toISOString(),
+});
+
+export const isExpiredOffer = (o: Pick<Offer, "validUntil">) =>
+  o.validUntil != null && Date.parse(`${o.validUntil}T23:59:59`) < Date.now();

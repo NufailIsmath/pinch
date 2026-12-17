@@ -40,6 +40,18 @@ export const config = {
   /** Cron expression for the background deal hunter. */
   scanCron: process.env.SCAN_CRON ?? "17 */3 * * *",
   dataDir: process.env.DATA_DIR ?? "./data",
+  /** Postgres (with PostGIS) connection string. Without it, data lives in DATA_DIR/store.json. */
+  databaseUrl: process.env.DATABASE_URL ?? "",
+  auth: {
+    /** iOS bundle ids allowed as the audience of Sign in with Apple tokens. */
+    appleAudiences: (process.env.APPLE_BUNDLE_IDS ?? "io.codinglegends.pinch").split(",").map((s) => s.trim()).filter(Boolean),
+    /** OAuth client ids (web, iOS, Android) allowed as the audience of Google ID tokens. */
+    googleAudiences: (process.env.GOOGLE_CLIENT_IDS ?? "").split(",").map((s) => s.trim()).filter(Boolean),
+    /** Signs sign-in nonces. Set it when running more than one server. */
+    secret: process.env.AUTH_SECRET ?? "",
+    /** Days a sign-in lasts on a phone. */
+    sessionDays: num(process.env.SESSION_DAYS, 180),
+  },
   maxSearchesPerDiscovery: num(process.env.MAX_SEARCHES_PER_DISCOVERY, 6),
   /** How often due social accounts are checked (each account still waits SOCIAL_POLL_MINUTES). */
   socialCron: process.env.SOCIAL_CRON ?? "*/20 * * * *",

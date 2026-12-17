@@ -1,5 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { api } from "../src/routes.js";
+import { store } from "../src/store.js";
+
+// No-op for the file store; runs migrations when DATABASE_URL is set.
+beforeAll(() => store.init());
 
 const loc = { lat: 6.9271, lng: 79.8612, city: "Colombo", country: "Sri Lanka" };
 

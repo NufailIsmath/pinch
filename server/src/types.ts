@@ -107,6 +107,8 @@ export type Alert = {
 
 export type Device = {
   id: string;
+  /** Signed-in owner; their synced watchlist then drives this device's alerts. */
+  userId?: string | null;
   pushToken: string | null;
   location: Geo | null;
   radiusKm: number;
@@ -147,3 +149,48 @@ export type SocialAccount = {
   offers: Offer[];
   addedAt: string;
 };
+
+/** A deal the user saved, synced between their phones. */
+export const SavedSchema = z.object({ offer: OfferSchema, savedAt: z.string() });
+export type Saved = z.infer<typeof SavedSchema>;
+
+/** A deal the user marked as used (for the "you saved" total). */
+export const UsedSchema = z.object({
+  offerId: z.string(),
+  title: z.string().max(300),
+  saved: z.number().min(0),
+  currency: z.string().nullable(),
+  at: z.string(),
+});
+export type Used = z.infer<typeof UsedSchema>;
+
+export const PrefsSchema = z.object({
+  radiusKm: z.number().min(0.5).max(50),
+  interests: z.array(CategorySchema).max(12),
+  expiryReminders: z.boolean(),
+});
+export type Prefs = z.infer<typeof PrefsSchema>;
+
+export const SYNC_FIELDS = ["watchlist", "saved", "used", "prefs"] as const;
+export type SyncField = (typeof SYNC_FIELDS)[number];
+
+/** Everything that follows a signed-in user from phone to phone. */
+export type UserData = {
+  watchlist: WatchItem[];
+  saved: Saved[];
+  used: Used[];
+  prefs: Prefs | null;
+  /** When each field last changed (ISO), for last-writer-wins sync. */
+  changedAt: Partial<Record<SyncField, string>>;
+};
+
+export type AuthProvider = "apple" | "google";
+
+export type User = {
+  id: string;
+  appleSub: string | null;
+  googleSub: string | null;
+  email: string | null;
+  name: string | null;
+  createdAt: string;
+} & UserData;

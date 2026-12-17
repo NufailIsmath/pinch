@@ -2,9 +2,12 @@ import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
-import { useEffect, useRef } from 'react';
-import { Platform } from 'react-native';
-import { api } from '@/lib/api';
+import { useEffect, useRef, useState } from 'react';
+import { AppState, Platform } from 'react-native';
+import { api, ApiError } from '@/lib/api';
+import { loadToken, saveToken } from '@/lib/session';
+import { keysOf } from '@/lib/sync-merge';
+import type { AccountData, SyncField } from '@/lib/types';
 import { useApp } from '@/store/app';
 
 Notifications.setNotificationHandler({
@@ -39,15 +42,19 @@ async function getPushToken(): Promise<string | null> {
 /** Keeps the server in sync with this device: push token, location, preferences, watchlist. */
 export function useServerSync() {
   const { deviceId, location, radiusKm, interests, watchlist, onboarded } = useApp();
+  const accountId = useApp((s) => s.account?.id);
   const token = useRef<string | null>(null);
+  const sessionReady = useSessionReady();
+  useAccountSync(sessionReady);
 
   useEffect(() => {
-    if (!onboarded) return;
+    if (!onboarded || !sessionReady) return;
     void (async () => {
       token.current ??= await getPushToken();
       api.registerDevice(deviceId, { pushToken: token.current, location, radiusKm, interests }).catch(() => {});
     })();
-  }, [deviceId, location, radiusKm, interests, onboarded]);
+    // accountId: re-register on sign-in / sign-out so the server links the phone to the account.
+  }, [deviceId, location, radiusKm, interests, onboarded, sessionReady, accountId]);
 
   useEffect(() => {
     if (!onboarded) return;
@@ -62,6 +69,101 @@ export function useServerSync() {
     });
     return () => sub.remove();
   }, []);
+}
+
+/** The stored session token is read once at launch, before anything talks to the server. */
+function useSessionReady() {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    void loadToken().then(async (t) => {
+      // Signed in on a previous install whose keychain entry is gone (or the reverse).
+      const s = useApp.getState();
+      if (!t && s.account) s.setAccount(null);
+      if (t && !s.account) await saveToken(null);
+      setReady(true);
+    });
+  }, []);
+  return ready;
+}
+
+const toWire = (s: ReturnType<typeof useApp.getState>, f: SyncField): Partial<Omit<AccountData, 'changedAt'>> => {
+  switch (f) {
+    case 'watchlist':
+      return { watchlist: s.watchlist };
+    case 'saved':
+      return { saved: Object.values(s.saved).map(({ offer, savedAt }) => ({ offer, savedAt })) };
+    case 'used':
+      return { used: s.used };
+    case 'prefs':
+      return { prefs: { radiusKm: s.radiusKm, interests: s.interests, expiryReminders: s.expiryReminders } };
+  }
+};
+
+/** The session ended on the server (signed out elsewhere, or account deleted). */
+async function dropSession(e: unknown) {
+  if (e instanceof ApiError && e.status === 401) {
+    await saveToken(null);
+    useApp.getState().setAccount(null);
+  }
+}
+
+async function pull() {
+  if (!useApp.getState().account) return;
+  try {
+    const { data, ...account } = await api.me();
+    useApp.getState().setAccount(account);
+    useApp.getState().applyRemote(data);
+  } catch (e) {
+    await dropSession(e);
+  }
+}
+
+let pushing = false;
+async function push() {
+  const s = useApp.getState();
+  if (!s.account || !s.dirty.length || pushing) return;
+  pushing = true;
+  const fields = s.dirty.filter((f) => s.changedAt[f]);
+  const changedAt = Object.fromEntries(fields.map((f) => [f, s.changedAt[f]]));
+  const body: Partial<Omit<AccountData, 'changedAt'>> = Object.assign({}, ...fields.map((f) => toWire(s, f)));
+  const keys = {
+    ...(body.watchlist ? { watchlist: keysOf('watchlist', body.watchlist) } : {}),
+    ...(body.saved ? { saved: keysOf('saved', body.saved) } : {}),
+    ...(body.used ? { used: keysOf('used', body.used) } : {}),
+  };
+  try {
+    const res = await api.push({ ...body, changedAt });
+    useApp.getState().markPushed({ changedAt, keys }, res.accepted);
+    // Anything another phone changed more recently comes back here.
+    useApp.getState().applyRemote(res);
+  } catch (e) {
+    await dropSession(e);
+  } finally {
+    pushing = false;
+  }
+}
+
+/** Saved deals, watchlist, used deals and preferences follow the account across phones. */
+function useAccountSync(ready: boolean) {
+  const accountId = useApp((s) => s.account?.id);
+  const dirty = useApp((s) => s.dirty);
+
+  // Pull at launch and whenever the app comes back to the foreground.
+  useEffect(() => {
+    if (!ready || !accountId) return;
+    void pull().then(push);
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'active') void pull().then(push);
+    });
+    return () => sub.remove();
+  }, [ready, accountId]);
+
+  // Push local edits shortly after they happen (batched).
+  useEffect(() => {
+    if (!ready || !accountId || !dirty.length) return;
+    const t = setTimeout(() => void push(), 1500);
+    return () => clearTimeout(t);
+  }, [ready, accountId, dirty]);
 }
 
 /** Local reminder the morning before a saved deal expires. */
