@@ -34,8 +34,9 @@ export interface Repo {
   /** Live social offers of a category within radiusKm of a point (not expired). */
   socialOffersNear(geo: Geo, category: Category, radiusKm: number): Promise<Offer[]>;
 
-  // "Still on?" feedback: one answer per voter per offer, the latest counts
-  vote(offerId: string, voter: string, vote: Vote): Promise<void>;
+  // "Still on?" feedback: one answer per voter per offer, the latest counts.
+  // `net` is the hashed network it came from: signed-out answers count once per network.
+  vote(offerId: string, voter: string, vote: Vote, net?: string | null): Promise<void>;
   community(offerIds: string[]): Promise<Map<string, Community>>;
 
   // Shared links keep a copy of the offer, so they work after it leaves the cache
@@ -74,3 +75,11 @@ export const newDevice = (id: string): Device => ({
 
 export const isExpiredOffer = (o: Pick<Offer, "validUntil">) =>
   o.validUntil != null && Date.parse(`${o.validUntil}T23:59:59`) < Date.now();
+
+/**
+ * Who an answer counts for. Signed-in people count once per account. Signed-out phones
+ * count once per network, so new device ids on the same Wi-Fi or mobile connection add nothing.
+ * Kept in step with the SQL in pg.ts.
+ */
+export const countsAs = (voter: string, net: string | null | undefined) =>
+  voter.startsWith("user:") || !net ? voter : `net:${net}`;

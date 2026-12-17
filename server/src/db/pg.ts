@@ -246,10 +246,10 @@ export class PgRepo implements Repo {
 
   // Feedback
 
-  async vote(offerId: string, voter: string, vote: Vote) {
+  async vote(offerId: string, voter: string, vote: Vote, net: string | null = null) {
     await this.sql`
-      insert into offer_votes (offer_id, voter, vote) values (${offerId}, ${voter}, ${vote})
-      on conflict (offer_id, voter) do update set vote = excluded.vote, voted_at = now()`;
+      insert into offer_votes (offer_id, voter, vote, net) values (${offerId}, ${voter}, ${vote}, ${net})
+      on conflict (offer_id, voter) do update set vote = excluded.vote, net = excluded.net, voted_at = now()`;
   }
 
   async community(offerIds: string[]) {
@@ -261,7 +261,16 @@ export class PgRepo implements Repo {
         count(*) filter (where vote = 'ended')::int as ended,
         max(voted_at) filter (where vote = 'valid') as last_valid,
         max(voted_at) filter (where vote = 'ended') as last_ended
-      from offer_votes where offer_id = any(${[...new Set(offerIds)]}::text[])
+      from (
+        -- Latest answer per person: a signed-in account, or a signed-out network (see countsAs).
+        select distinct on (offer_id, who) offer_id, vote, voted_at
+        from (
+          select offer_id, vote, voted_at,
+            case when voter like 'user:%' or net is null then voter else 'net:' || net end as who
+          from offer_votes where offer_id = any(${[...new Set(offerIds)]}::text[])
+        ) v
+        order by offer_id, who, voted_at desc
+      ) latest
       group by offer_id`;
     for (const r of rows) {
       out.set(r.offer_id, {

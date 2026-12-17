@@ -17,8 +17,12 @@ beforeAll(() => store.init());
 
 const loc = "lat=6.9271&lng=79.8612&countryCode=LK";
 const feed = async (cat = "groceries") => (await (await api.request(`/v1/feed?${loc}&categories=${cat}`)).json()).offers as Offer[];
-const vote = (id: string, v: string, deviceId?: string) =>
-  api.request(`/v1/offers/${id}/feedback`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ vote: v, deviceId }) });
+const vote = (id: string, v: string, deviceId?: string, ip?: string) =>
+  api.request(`/v1/offers/${id}/feedback`, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...(ip ? { "x-forwarded-for": `203.0.113.250, ${ip}` } : {}) },
+    body: JSON.stringify({ vote: v, deviceId }),
+  });
 
 describe("still on?", () => {
   it("decides from the latest answers", () => {
@@ -53,6 +57,32 @@ describe("still on?", () => {
     // The offer page still opens, with the answers, so the app can say why.
     const page = await (await api.request(`/v1/offers/${second.id}`)).json();
     expect(page.community).toMatchObject({ ended: 2 });
+  });
+
+  it("doesn't let one network fake a crowd", async () => {
+    process.env.TRUST_PROXY = "true";
+    try {
+      const [, , o] = await feed();
+      let r: { ended: boolean; community: { ended: number } } | undefined;
+      for (const d of ["fake-0001", "fake-0002", "fake-0003", "fake-0004"]) r = await (await vote(o.id, "ended", d, "198.51.100.7")).json();
+      expect(r).toMatchObject({ ended: false, community: { ended: 1 } });
+      expect((await feed()).some((x) => x.id === o.id)).toBe(true);
+      // A different network is a second person; addresses in one IPv6 /64 are one network.
+      await vote(o.id, "ended", "fake-0005", "2001:db8:1:2::a");
+      r = await (await vote(o.id, "ended", "fake-0006", "2001:db8:1:2:ffff::1")).json();
+      expect(r).toMatchObject({ ended: true, community: { ended: 2 } });
+      expect((await feed()).some((x) => x.id === o.id)).toBe(false);
+
+      // 30 answers an hour per network.
+      const [p] = await feed("cafes");
+      const codes: number[] = [];
+      for (let i = 0; i < 31; i++) codes.push((await vote(p.id, "valid", `burst-${i}00`, "192.0.2.99")).status);
+      expect(codes.slice(0, 30).every((c) => c === 200)).toBe(true);
+      expect(codes[30]).toBe(429);
+      expect((await vote(p.id, "valid", "burst-other", "192.0.2.100")).status).toBe(200);
+    } finally {
+      delete process.env.TRUST_PROXY;
+    }
   });
 
   it("validates answers", async () => {
@@ -118,5 +148,17 @@ describe("sharing", () => {
       const png = await renderCard(o);
       expect(png.length).toBeGreaterThan(5_000);
     }
+  });
+
+  it("renders Sinhala and Tamil with their own fonts", async () => {
+    const base = (await feed("groceries"))[0];
+    const si = await renderCard({ ...base, id: "si", storeName: "කීල්ස් සුපර්", discountText: "20% වට්ටම්", title: "සියලුම එළවළු සඳහා සතියේ අවසානයේ විශේෂ මිල" });
+    const ta = await renderCard({ ...base, id: "ta", storeName: "சரவணா ஸ்டோர்ஸ்", discountText: "30% தள்ளுபடி", title: "அனைத்து காய்கறிகளுக்கும் வார இறுதி சிறப்பு விலை" });
+    const { GlobalFonts } = await import("@napi-rs/canvas");
+    const families = GlobalFonts.families.map((f) => f.family);
+    expect(families).toEqual(expect.arrayContaining(["Inter", "Noto Sans Sinhala", "Noto Sans Tamil"]));
+    expect(si.length).toBeGreaterThan(5_000);
+    expect(ta.length).toBeGreaterThan(5_000);
+    expect(si.equals(ta)).toBe(false);
   });
 });

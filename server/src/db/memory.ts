@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { distanceKm } from "../lib/geo.js";
+import { countsAs } from "./repo.js";
 import type { AuthProvider, Category, Community, Vote, Device, Geo, Offer, SocialAccount, User, UserData } from "../types.js";
 import { emptyUserData, isExpiredOffer, newDevice, type NewUser, type Repo, type ScanEntry } from "./repo.js";
 
@@ -13,7 +14,7 @@ type Data = {
   users: Record<string, User>;
   sessions: Record<string, { userId: string; expiresAt: number }>;
   /** offerId -> voter -> answer */
-  votes: Record<string, Record<string, { vote: Vote; at: string }>>;
+  votes: Record<string, Record<string, { vote: Vote; at: string; net?: string | null }>>;
   shares: Record<string, { offer: Offer; at: string }>;
 };
 
@@ -152,15 +153,26 @@ export class MemoryRepo implements Repo {
 
   // Feedback
 
-  async vote(offerId: string, voter: string, vote: Vote) {
-    (this.data.votes[offerId] ??= {})[voter] = { vote, at: new Date().toISOString() };
+  private lastVoteAt = 0;
+
+  async vote(offerId: string, voter: string, vote: Vote, net: string | null = null) {
+    // Strictly increasing, so "latest answer" is clear even within one millisecond.
+    this.lastVoteAt = Math.max(Date.now(), this.lastVoteAt + 1);
+    (this.data.votes[offerId] ??= {})[voter] = { vote, at: new Date(this.lastVoteAt).toISOString(), net };
     this.persist();
   }
 
   async community(offerIds: string[]) {
     const out = new Map<string, Community>();
     for (const id of new Set(offerIds)) {
-      const votes = Object.values(this.data.votes[id] ?? {});
+      // Latest answer per person: a signed-in account, or a signed-out network.
+      const latest = new Map<string, { vote: Vote; at: string }>();
+      for (const [voter, v] of Object.entries(this.data.votes[id] ?? {})) {
+        const who = countsAs(voter, v.net);
+        const prev = latest.get(who);
+        if (!prev || prev.at <= v.at) latest.set(who, v);
+      }
+      const votes = [...latest.values()];
       if (!votes.length) continue;
       const last = (v: Vote) => votes.filter((x) => x.vote === v).map((x) => x.at).sort().at(-1) ?? null;
       out.set(id, {

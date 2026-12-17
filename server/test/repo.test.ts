@@ -121,6 +121,25 @@ describe.each(backends)("%s store", (_name, make) => {
     expect(m.has("v3")).toBe(false);
   });
 
+  it("counts signed-out answers once per network", async () => {
+    await repo.vote("n1", "device:x1", "ended", "netA");
+    await repo.vote("n1", "device:x2", "ended", "netA"); // new device id, same Wi-Fi
+    await repo.vote("n1", "device:x3", "ended", "netA");
+    expect((await repo.community(["n1"])).get("n1")).toMatchObject({ valid: 0, ended: 1 });
+    await repo.vote("n1", "device:x2", "valid", "netA"); // latest on the network wins
+    expect((await repo.community(["n1"])).get("n1")).toMatchObject({ valid: 1, ended: 0 });
+    // Another network, and signed-in people (even on the same network), count on their own.
+    await repo.vote("n1", "device:y1", "ended", "netB");
+    await repo.vote("n1", "user:u1", "ended", "netA");
+    await repo.vote("n1", "user:u2", "ended", "netA");
+    expect((await repo.community(["n1"])).get("n1")).toMatchObject({ valid: 1, ended: 3 });
+    // One device moving between networks is still one answer.
+    await repo.vote("n2", "device:z", "ended", "netA");
+    await repo.vote("n2", "device:z", "ended", "netB");
+    await repo.vote("n2", "device:z", "ended", "netC");
+    expect((await repo.community(["n2"])).get("n2")).toMatchObject({ ended: 1 });
+  });
+
   it("keeps shared offers", async () => {
     expect(await repo.getShare("sh1")).toBeUndefined();
     await repo.putShare(offer("sh1"));
