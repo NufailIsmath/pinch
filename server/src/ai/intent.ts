@@ -13,7 +13,8 @@ Rules:
 - radiusKm: honour explicit distances; "near me"/"around here" = 3; walking = 1; default to the user's preferred radius.
 - maxPrice / minDiscountPercent: only if stated, else null. maxPrice is a plain number in the user's local currency.
 - when: "now" if they want it immediately (hungry, tonight), "this_week" if planning, else "today" or "any".
-- reply: one short, warm sentence (max 18 words) confirming what you're hunting for. No emojis. Never ask questions.`;
+- reply: one short, warm sentence (max 18 words) confirming what you're hunting for, in the language of the request. No emojis. Never ask questions.
+- keywords are always in English, whatever language the request is in.`;
 
 export async function parseIntent(text: string, defaultRadiusKm: number, currency?: string | null): Promise<Intent> {
   const prompt = `Preferred radius: ${defaultRadiusKm} km.${currency ? `\nLocal currency: ${currency}.` : ""}\nRequest: ${text}`;

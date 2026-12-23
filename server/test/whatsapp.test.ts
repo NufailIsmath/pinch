@@ -122,6 +122,20 @@ describe("whatsapp webhook", () => {
     expect((await store.getDevice(`wa:${PHONE}`))!.whatsapp!.cards).toEqual([]);
   });
 
+  it("answers in Sinhala or Tamil when that's what you write", async () => {
+    await say(PHONE, "සිල්ලර බඩු");
+    expect(sent[0].text!.body.split("\n")[0]).toBe("මට හමු වූ දීමනා:");
+    sent = [];
+    await say(PHONE, "list"); // an English command keeps the chosen language
+    expect(sent[0].text!.body).toContain("ලැයිස්තුව");
+    sent = [];
+    await say(PHONE, "தமிழ்");
+    expect(sent[0].text!.body).toContain("சலுகைகளைக்");
+    sent = [];
+    await say(PHONE, "english");
+    expect(sent[0].text!.body).toContain("finds deals near you");
+  });
+
   it("forgets you on STOP", async () => {
     await say(PHONE, "STOP");
     expect(await store.getDevice(`wa:${PHONE}`)).toBeUndefined();

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { parseIntent } from "./ai/intent.js";
 import { localCurrency } from "./lib/currency.js";
 import { checkDevice } from "./jobs/hunter.js";
+import { withEnglish } from "./lib/lang.js";
 import { newId } from "./lib/id.js";
 import { offersFor, searchByIntent } from "./sources/offers.js";
 import { currentUser } from "./auth/routes.js";
@@ -30,7 +31,7 @@ api.post("/v1/assistant", async (c) => {
     .safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json(bad("text and location are required"), 400);
   const { text, location, radiusKm = 5 } = body.data;
-  const intent = await parseIntent(text, radiusKm, localCurrency(location));
+  const intent = await parseIntent(withEnglish(text), radiusKm, localCurrency(location));
   const offers = await searchByIntent(location, intent);
   const reply =
     offers.length === 0

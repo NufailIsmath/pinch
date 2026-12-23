@@ -133,7 +133,7 @@ export type Device = {
   alerts: Alert[];
   notifiedOfferIds: string[];
   /** Set for WhatsApp chats: when they last wrote (for the 24h window) and a question awaiting their location. */
-  whatsapp?: { lastInboundAt: string; pendingText?: string | null; cards?: string[] } | null;
+  whatsapp?: { lastInboundAt: string; pendingText?: string | null; cards?: string[]; lang?: "en" | "si" | "ta" } | null;
   updatedAt: string;
 };
 
