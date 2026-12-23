@@ -28,6 +28,11 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ],
       "package": "io.codinglegends.pinch"
     },
     "web": {
@@ -36,6 +41,12 @@
     },
     "plugins": [
       "expo-router",
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": false
+        }
+      ],
       [
         "expo-splash-screen",
         {
@@ -49,7 +60,8 @@
         {
           "locationWhenInUsePermission": "Pinch uses your location to show nearby restaurant, grocery, and store offers on the map.",
           "locationAlwaysPermission": false,
-          "locationAlwaysAndWhenInUsePermission": false
+          "locationAlwaysAndWhenInUsePermission": false,
+          "motionUsagePermission": false
         }
       ],
       [

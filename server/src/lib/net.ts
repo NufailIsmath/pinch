@@ -2,6 +2,7 @@ import { createHmac } from "node:crypto";
 import type { Context } from "hono";
 import { getConnInfo } from "@hono/node-server/conninfo";
 import { config } from "../config.js";
+import { store } from "../store.js";
 
 /**
  * The caller's network, for counting signed-out "still on?" answers once per network
@@ -42,16 +43,7 @@ export function netHash(c: Context): string | null {
   return ip ? createHmac("sha256", key()).update(networkOf(ip)).digest("base64url").slice(0, 22) : null;
 }
 
-/** Fixed-window counter per key, in memory (per server process). */
-export function rateLimiter(limit: number, windowMs: number) {
-  const hits = new Map<string, { n: number; until: number }>();
-  return (k: string, now = Date.now()): boolean => {
-    const h = hits.get(k);
-    if (!h || h.until <= now) {
-      if (hits.size > 50_000) for (const [x, v] of hits) if (v.until <= now) hits.delete(x);
-      hits.set(k, { n: 1, until: now + windowMs });
-      return true;
-    }
-    return ++h.n <= limit;
-  };
+/** Fixed-window limit per key, counted in the database so every API copy shares it. */
+export function rateLimiter(name: string, limit: number, windowMs: number) {
+  return async (k: string): Promise<boolean> => (await store.count(`rate:${name}:${k}`, windowMs)) <= limit;
 }

@@ -16,10 +16,18 @@ export function useFeed(location: Geo | null, categories: Category[], radiusKm: 
     setLoading(true);
     setError(null);
     try {
-      const res = await api.feed(location, categories, radiusKm);
-      if (id !== req.current) return;
-      rememberOffers(res.offers);
-      setOffers(res.offers);
+      // A first search of an area runs on the server's worker: ask again until it's done.
+      for (let attempt = 0; attempt < 30; attempt++) {
+        const res = await api.feed(location, categories, radiusKm);
+        if (id !== req.current) return;
+        rememberOffers(res.offers);
+        setOffers(res.offers);
+        if (!res.pending) break;
+        // Keep the skeletons up only while there is nothing to show.
+        if (res.offers.length) setLoading(false);
+        await new Promise((r) => setTimeout(r, 4000));
+        if (id !== req.current) return;
+      }
     } catch {
       if (id === req.current) setError("Couldn't reach Pinch. Pull to retry.");
     } finally {

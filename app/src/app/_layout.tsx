@@ -64,6 +64,7 @@ export default function RootLayout() {
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="assistant" options={{ ...sheet, sheetAllowedDetents: [0.92] }} />
             <Stack.Screen name="settings" options={{ ...sheet, sheetAllowedDetents: [0.75, 1] }} />
+            <Stack.Screen name="pro" options={{ ...sheet, sheetAllowedDetents: [0.92] }} />
             <Stack.Screen name="area" options={{ ...sheet, sheetAllowedDetents: [0.75, 1] }} />
             <Stack.Screen name="watch-add" options={{ ...sheet, sheetAllowedDetents: 'fitToContents' }} />
             <Stack.Screen name="offer/[id]" options={{ presentation: 'card' }} />

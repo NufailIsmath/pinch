@@ -67,7 +67,7 @@ export const OfferSchema = z.object({
   discountPercent: z.number().nullable(),
   price: z.number().nullable(),
   originalPrice: z.number().nullable(),
-  currency: z.string().nullable(),
+  currencyCode: z.string().nullable(),
   promoCode: z.string().nullable(),
   conditions: z.string().nullable(),
   /** Banks or cards the deal is limited to, e.g. ["HNB"]. Empty or absent: anyone can use it. */
@@ -179,7 +179,7 @@ export const UsedSchema = z.object({
   offerId: z.string(),
   title: z.string().max(300),
   saved: z.number().min(0),
-  currency: z.string().nullable(),
+  currencyCode: z.string().nullable(),
   at: z.string(),
 });
 export type Used = z.infer<typeof UsedSchema>;
@@ -206,12 +206,17 @@ export type UserData = {
   changedAt: Partial<Record<SyncField, string>>;
 };
 
-export type AuthProvider = "apple" | "google";
+export type AuthProvider = "apple" | "google" | "email";
 
 export type User = {
   id: string;
-  appleSub: string | null;
-  googleSub: string | null;
+  /** The Supabase Auth user id. */
+  authId: string;
+  providers: AuthProvider[];
+  /** Pinch Pro lasts until then. */
+  proUntil: string | null;
+  /** When the billing event behind proUntil happened, so late webhooks are ignored. */
+  billingEventAt: number;
   email: string | null;
   name: string | null;
   /** Sealed Apple refresh token; never sent to the app. */
@@ -229,3 +234,5 @@ export type OfferEvent = { offerId: string; kind: EventKind; actor: string; day:
 export type EventCount = { offerId: string; title: string; kind: EventKind; day: string; n: number };
 type Counts = Record<EventKind, number>;
 export type StoreStats = { totals: Counts; days: (Counts & { day: string })[]; deals: (Counts & { offerId: string; title: string })[] };
+
+export type Job = { key: string; kind: "scan" | "device" | "whatsapp" | "poll"; payload: unknown; group?: string | null; runAt?: number };

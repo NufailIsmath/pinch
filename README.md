@@ -35,7 +35,8 @@ Expo gives you real native Liquid Glass on iOS, a frosted-blur fallback on Andro
 - **"Still on?"** Every offer asks shoppers who went there whether the deal worked. Each person's answer counts once, and their latest answer is the one that counts. A signed-in person counts once per account. Signed-out phones count once per network (one Wi-Fi or mobile connection, an IPv6 /64), so making up device ids or reinstalling the app adds nothing. Each network, and each account, can send 30 answers an hour. Networks are stored only as a keyed hash. Recently confirmed deals rank higher and show "Confirmed 2h ago". When two or more people say a deal has ended and nobody has confirmed it since, it leaves the feed, the assistant and watchlist alerts. Its page stays reachable and says why. Marking a deal as used counts as a confirmation.
 - **Share to WhatsApp.** Sharing a deal creates a short public link (`PUBLIC_URL/o/<id>`). Its preview tags make WhatsApp, iMessage and Telegram show a card: the store, the discount in big orange type, the price, the promo code, when it ends, and the Pinch wordmark. The server keeps a copy of every shared offer, so links keep working after the offer leaves the cache. Opening the link shows a small page with "Open in Pinch" (`pinch://offer/<id>`) and directions. The offer screen also has a one-tap "Send on WhatsApp". The card is drawn with Skia (`@napi-rs/canvas`), which shapes Sinhala and Tamil properly, so local store names and titles look right. Its fonts are in `server/assets/fonts`: Inter, Noto Sans Sinhala and Noto Sans Tamil, all under the SIL Open Font License (licence files alongside).
 - **Savings tracker.** "I used this" adds up how much Pinch has saved you.
-- **Accounts and sync.** Sign in with Apple or Google (optional) and your saved deals, watchlist, savings and preferences follow you to every phone. Signing in on a phone that already has deals keeps them. Edits made on two phones at once are merged, so neither phone's additions or removals are lost. Accounts can be deleted from Settings.
+- **Accounts and sync.** Sign in with Apple, Google or an email code (optional) and your saved deals, watchlist, savings and preferences follow you to every phone. Signing in on a phone that already has deals keeps them. Edits made on two phones at once are merged, so neither phone's additions or removals are lost. Accounts can be deleted from Settings.
+- **Pinch Pro (optional).** A monthly or annual subscription through Apple or Google removes the Basic limits. See "Basic and Pro".
 - **Local currency.** Prices follow where you are, not your phone's language: the country from your location sets the currency (LKR in Colombo, GBP in London, EUR in Berlin). Offers that don't state a currency are assumed local, price limits like "under Rs 1500" or "under £8" are understood, and savings are totalled per currency instead of mixed together.
 - **Design.** A quiet, three-tone system: ink and canvas (black and white, flipped in dark mode) do almost all the work, and one accent orange is reserved for deals and urgency so savings are what your eye lands on. No emoji: real store photos when a source has them, otherwise the discount itself set as bold type, plus SF Symbols / Material icons. Liquid Glass is used only on floating controls (tab bar, composer, overlay buttons), with springy haptic taps, light and dark mode, and accessibility labels throughout.
 
@@ -44,7 +45,7 @@ Expo gives you real native Liquid Glass on iOS, a frosted-blur fallback on Andro
 ```
 pinch/
 ├── app/      Expo (React Native) app: iOS + Android
-└── server/   Offer discovery API + background deal hunter (Node, TypeScript, Hono)
+└── server/   API copies + one worker for searching and alerts (Node, TypeScript, Hono)
 ```
 
 ```
@@ -60,7 +61,8 @@ pinch/
 ```
 
 - **Discovery agent** (`server/src/ai/discover.ts`): an AI model with live web search, scoped to the user's area. It checks each offer (it must be current, specific to a store, and have a source URL; nothing is invented) and returns a strictly validated list.
-- **Area cache** (`server/src/sources/offers.ts`): users within about 5 km share results. Cached results are served instantly and refreshed in the background when stale.
+- **Area cache** (`server/src/sources/offers.ts`): users within about 5 km share results. Cached results are served instantly. A new or stale area is queued for the worker, and the app checks back until the results are in, so no request waits on a web search.
+- **Worker** (`server/src/jobs/`): the only process that searches the web, reads shops' posts and answers WhatsApp. The API queues jobs in the database, and rate limits and daily quotas are counted there too, so any number of API copies behave as one.
 - **Hunter** (`server/src/jobs/hunter.ts`): on a cron schedule it refreshes every active area, matches each device's watchlist and sends push notifications.
 - **AI providers**: Claude (`ANTHROPIC_API_KEY`) or Gemini (`GEMINI_API_KEY`, free tier works). The same three jobs run on either one: understanding requests, live discovery, and reading social posts.
   - **Discovery.** Gemini uses Google Search grounding. Answers that weren't grounded in a search are thrown away, and links the model can't back up are replaced by the page Google returned.
@@ -68,7 +70,7 @@ pinch/
   - **Free-tier privacy.** Google may use free-tier prompts and responses to improve its products, so switch to a paid key before handling real users' data.
   - **Tip.** On the free tier, `SCAN_CRON="17 */6 * * *"` and fewer default categories make the daily quota go further.
 - **Storage** (`server/src/db/`): with `DATABASE_URL` set, everything lives in Postgres + PostGIS, so "offers near me" is an indexed `ST_DWithin` query and several API servers can share one database. Migrations run at startup. Without it, the server keeps a JSON file in `DATA_DIR`, which is fine for trying Pinch out on one machine.
-- **Accounts** (`server/src/auth/`): the app gets an ID token from Apple or Google, and the server checks it against the provider's public keys, the app's client IDs and a one-time nonce. It then issues its own session token, stored in the phone's Keychain/Keystore; only a hash is kept on the server. Sync is per field: preferences use last-writer-wins, and lists (saved, watchlist, used) use a three-way merge on the phone. A signed-in phone's deal alerts follow the account's watchlist.
+- **Accounts** (`server/src/auth/`): Supabase Auth signs people in; the server checks Supabase's token itself (shared secret or published keys) without calling Supabase on each request. Browsing needs no account and creates no session. Sync is per field: preferences use last-writer-wins, and lists (saved, watchlist, used) use a three-way merge on the phone. A signed-in phone's deal alerts follow the account's watchlist.
 - **Demo mode**: with no AI key set, the server returns realistic generated offers around any location, so the whole app can be tried immediately.
 
 ### Instagram and Facebook
@@ -145,7 +147,7 @@ Check who is asking before you send a link. Shops are matched by name, so two sh
 
 - **Report this deal:** three different people hide a deal until a moderator restores it (`/v1/admin/reports`, with `ADMIN_TOKEN`).
 - **Public pages:** `/privacy`, `/terms` and `/support` (set `SUPPORT_EMAIL`).
-- **Account deletion** also revokes Sign in with Apple when `APPLE_TEAM_ID`, `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY` are set.
+- **Account deletion** (`DELETE /api/account`) removes the synced data and the Supabase user, and also revokes Sign in with Apple when `APPLE_TEAM_ID`, `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY` are set.
 - **CI:** GitHub Actions type-checks and tests the server (file store and PostGIS), builds its image and bundles the app.
 
 ## Hosting
@@ -185,13 +187,34 @@ In development the app connects to `http://<your-computer>:8787` automatically. 
 
 Offer pages show a small map of the store. iOS uses Apple Maps and needs no key. For Android, set `GOOGLE_MAPS_ANDROID_API_KEY` (a Google Maps SDK for Android key) when building. Without it, Android and web show a simple location card, and tapping either one opens directions.
 
-### Sign in with Apple and Google
+### Sign-in (Supabase Auth)
 
 Sign-in is optional. Until it is set up, the Settings screen says so and everything stays on the phone.
 
-- **Apple** (iOS): turn on the *Sign in with Apple* capability for the bundle id `io.codinglegends.pinch` in your Apple Developer account. The app config already asks for it. On the server, `APPLE_BUNDLE_IDS` defaults to that bundle id.
-- **Google** (iOS and Android): in Google Cloud Console, create OAuth clients of type *Web*, *iOS* (bundle id above) and *Android* (package `io.codinglegends.pinch` plus your signing SHA-1). Build the app with `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` and `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`, and set the server's `GOOGLE_CLIENT_IDS` to the web and iOS client ids, separated by a comma.
-- Set `AUTH_SECRET` on the server once you run more than one instance, so a sign-in started on one can finish on another.
+1. Create a project at [supabase.com](https://supabase.com). Give the server `SUPABASE_URL`, `SUPABASE_JWT_SECRET` and `SUPABASE_SERVICE_ROLE_KEY` (secret: it is only used to delete accounts). Build the app with `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY`.
+2. **Email code:** in Authentication → Email Templates, put `{{ .Token }}` in the "Magic Link" and "Confirm signup" templates so people get a code. Set up your own SMTP sender before launch; the built-in one is heavily limited.
+3. **Apple** (iOS): turn on *Sign in with Apple* for the bundle id `io.codinglegends.pinch`, then enable the Apple provider in Supabase with that bundle id as a client id.
+4. **Google:** create OAuth clients of type *Web*, *iOS* and *Android* (package `io.codinglegends.pinch` plus your signing SHA-1). Enable the Google provider in Supabase with all the client ids, and turn on *Skip nonce checks* (the iOS Google SDK sends none). Build the app with `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` and `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`.
+
+For laptop testing without Supabase, run the server with `NODE_ENV=development` and send `X-Dev-User-Id: yourname`. It is refused in every other setup.
+
+### Basic and Pro
+
+| | Basic (free) | Pinch Pro |
+|---|---|---|
+| AI / voice searches | 5 a day | unlimited |
+| Saved deals | 5 | unlimited |
+| Watched shops or products | 1 | unlimited |
+| "My bank cards" in the app | | ✓ |
+
+Limits apply only once the server has `REVENUECAT_WEBHOOK_SECRET`; without a way to buy Pro, nobody is limited. Guests get Basic limits. Buying needs an account, so Pro follows the person. To set it up:
+
+1. In App Store Connect and Play Console, create a monthly and an annual subscription and set prices.
+2. In RevenueCat, add them to the current offering (as the *Monthly* and *Annual* packages) with an entitlement called `pro`.
+3. Add a webhook to `PUBLIC_URL/v1/webhooks/revenuecat` with the Authorization header set to your `REVENUECAT_WEBHOOK_SECRET`.
+4. Build the app with `EXPO_PUBLIC_REVENUECAT_IOS_KEY` and `EXPO_PUBLIC_REVENUECAT_ANDROID_KEY`.
+
+Set up the server and the app together: limits without store keys in the app would leave people with no way to upgrade.
 
 ### Configuration (server `.env`)
 
@@ -203,10 +226,10 @@ Sign-in is optional. Until it is set up, the Settings screen says so and everyth
 | `GEMINI_MODEL` / `GEMINI_RPM` | `gemini-flash-latest` / `8` | Gemini model, and a requests-per-minute cap to stay inside the free tier |
 | `DATABASE_URL` | empty | Postgres + PostGIS; without it data is kept in `DATA_DIR` |
 | `DATA_DIR` | `./data` | Where the JSON store lives when there's no database |
-| `APPLE_BUNDLE_IDS` | `io.codinglegends.pinch` | Apps allowed to Sign in with Apple |
-| `GOOGLE_CLIENT_IDS` | empty | Google OAuth client ids allowed to sign in (comma-separated); empty turns Google sign-in off |
-| `AUTH_SECRET` | random per start | Signs sign-in nonces; set it when running several servers |
-| `SESSION_DAYS` | `180` | How long a sign-in lasts on a phone |
+| `SUPABASE_URL` / `SUPABASE_JWT_SECRET` | empty | Who can sign in; empty turns sign-in off |
+| `SUPABASE_SERVICE_ROLE_KEY` | empty | Secret. Needed to delete accounts |
+| `REVENUECAT_WEBHOOK_SECRET` / `REVENUECAT_ENTITLEMENT` | empty / `pro` | Purchases; the secret also switches Basic limits on |
+| `APPLE_BUNDLE_IDS` | `io.codinglegends.pinch` | Used to revoke Sign in with Apple on account deletion |
 | `CACHE_TTL_MINUTES` | `180` | How long an area's offers stay fresh |
 | `SCAN_CRON` | `17 */3 * * *` | Background hunter schedule |
 | `MAX_SEARCHES_PER_DISCOVERY` | `6` | Web searches per area/category sweep (cost control) |
@@ -219,7 +242,7 @@ Sign-in is optional. Until it is set up, the Settings screen says so and everyth
 | `SOCIAL_CRON` / `SOCIAL_POLL_MINUTES` | `*/20 * * * *` / `60` | How often followed accounts are checked |
 | `SOCIAL_MAX_POST_AGE_DAYS` | `21` | Ignore older posts |
 | `TOKEN_SECRET` | the Meta app secret | Key for encrypting stored Page tokens and hashing voters' networks |
-| `RUN_JOBS` | `true` | Set `false` on all but one copy, so the deal hunter runs once |
+| `RUN_JOBS` | `true` | `true` only on the worker: the deal hunter and the job queue |
 | `LOG_REQUESTS` | `true` | Set `false` to stop logging request lines, which include coordinates |
 | `TRUST_PROXY` | `false` | Set `true` behind a load balancer or proxy so the client address is read from the last `X-Forwarded-For` entry. Leave it off otherwise, since anyone can send that header |
 | `ADMIN_TOKEN` | empty | Bearer token for `/v1/social/accounts` |

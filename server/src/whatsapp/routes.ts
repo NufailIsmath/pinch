@@ -1,27 +1,15 @@
+import { fail } from "../lib/http.js";
 import { Hono } from "hono";
 import { config } from "../config.js";
-import { handle, type Inbound } from "./bot.js";
+import { drainJobs } from "../jobs/worker.js";
+import { store } from "../store.js";
+import type { Inbound } from "./bot.js";
 import { validSignature, whatsappEnabled } from "./client.js";
 
 export const whatsapp = new Hono();
 
-/** Meta retries deliveries, so remember what we've handled. */
-const seen = new Set<string>();
-/** One message at a time per chat, so "watch x" then a location can't overtake each other. */
-const queues = new Map<string, Promise<void>>();
-
-function enqueue(msg: Inbound) {
-  const next = (queues.get(msg.from) ?? Promise.resolve())
-    .then(() => handle(msg))
-    .catch((err) => console.warn("[whatsapp] could not handle a message", err))
-    .finally(() => {
-      if (queues.get(msg.from) === next) queues.delete(msg.from);
-    });
-  queues.set(msg.from, next);
-}
-
-/** Resolves once every queued message has been handled (tests and shutdown). */
-export const idle = () => Promise.all([...queues.values()]);
+/** Resolves once every queued message has been handled (tests). */
+export const idle = () => drainJobs();
 
 // Meta's one-time verification when you register the webhook.
 whatsapp.get("/v1/whatsapp/webhook", (c) => {
@@ -31,23 +19,23 @@ whatsapp.get("/v1/whatsapp/webhook", (c) => {
 });
 
 whatsapp.post("/v1/whatsapp/webhook", async (c) => {
-  if (!whatsappEnabled()) return c.json({ error: "WhatsApp is not configured" }, 503);
+  if (!whatsappEnabled()) throw fail(503, "WhatsApp is not configured");
   const raw = await c.req.text();
-  if (!validSignature(raw, c.req.header("x-hub-signature-256"))) return c.json({ error: "bad signature" }, 401);
+  if (!validSignature(raw, c.req.header("x-hub-signature-256"))) throw fail(401, "bad signature");
   type Body = { entry?: { changes?: { value?: { metadata?: { phone_number_id?: string }; messages?: Inbound[] } }[] }[] };
   let body: Body;
   try {
     body = JSON.parse(raw) as Body;
   } catch {
-    return c.json({ error: "bad body" }, 400);
+    throw fail(400, "bad body");
   }
   for (const { value } of body.entry?.flatMap((e) => e.changes ?? []) ?? []) {
     if (value?.metadata?.phone_number_id !== config.whatsapp.phoneNumberId) continue;
     for (const msg of value.messages ?? []) {
-      if (seen.has(msg.id)) continue;
-      seen.add(msg.id);
-      if (seen.size > 5000) seen.delete(seen.values().next().value!);
-      enqueue(msg);
+      // Meta retries deliveries; the queue ignores one it already has, the counter one already done.
+      if ((await store.count(`wa-seen:${msg.id}`, 86_400_000)) > 1) continue;
+      // One chat's messages run in order, so "watch x" then a location can't overtake each other.
+      await store.enqueue({ key: `wa:${msg.id}`, kind: "whatsapp", payload: msg, group: `wa:${msg.from}` });
     }
   }
   // Answer straight away; replies are sent as their own requests.

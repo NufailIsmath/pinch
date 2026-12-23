@@ -2,12 +2,14 @@ import { tr } from '@/lib/i18n';
 import * as WebBrowser from 'expo-web-browser';
 import { Platform, ScrollView, Switch, View } from 'react-native';
 import { AccountSection } from '@/components/account-section';
+import { ProSection } from '@/components/pro-section';
 import { Chip } from '@/components/chips';
 import { Tap } from '@/components/pressable';
 import { Segmented } from '@/components/segmented';
 import { Text } from '@/components/text';
 import { API_URL } from '@/lib/api';
 import { cardChoices } from '@/lib/cards';
+import { showPro } from '@/lib/plan';
 import { CATEGORIES } from '@/lib/types';
 import { useApp } from '@/store/app';
 import { categoryMeta, useTheme } from '@/theme';
@@ -16,7 +18,7 @@ const RADII = ['1', '2', '5', '10', '20'] as const;
 
 export default function Settings() {
   const t = useTheme();
-  const { radiusKm, setRadius, interests, toggleInterest, expiryReminders, setExpiryReminders, location, cards, toggleCard, lang, setLang } = useApp();
+  const { radiusKm, setRadius, interests, toggleInterest, expiryReminders, setExpiryReminders, location, cards, toggleCard, lang, setLang, plan } = useApp();
   return (
     <ScrollView style={{ backgroundColor: Platform.OS === 'ios' ? 'transparent' : t.background }} contentContainerStyle={{ paddingVertical: 28, gap: 28 }}>
       <Text variant="title" style={{ paddingHorizontal: 20 }}>{tr('Preferences')}</Text>
@@ -34,6 +36,8 @@ export default function Settings() {
       </View>
 
       <AccountSection />
+
+      <ProSection />
 
       <View style={{ gap: 10 }}>
         <View style={{ paddingHorizontal: 20 }}>
@@ -62,7 +66,11 @@ export default function Settings() {
         <Text variant="caption" tone="tertiary">{tr('Card-only deals you can use are shown first. Only the bank name is kept, never card numbers.')}</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
           {cardChoices(location?.countryCode, cards).map((c) => (
-            <Chip key={c} label={c} active={cards.includes(c)} onPress={() => toggleCard(c)} />
+            <Chip key={c} label={c} active={cards.includes(c)} onPress={() => {
+              // Choosing your cards is a Pro feature; removing one is always allowed.
+              if (!cards.includes(c) && plan?.limits) showPro('cards');
+              else toggleCard(c);
+            }} />
           ))}
         </View>
       </View>

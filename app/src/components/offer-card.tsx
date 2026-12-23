@@ -44,8 +44,8 @@ function MetaLine({ offer }: { offer: Offer }) {
 }
 
 function PriceLine({ offer }: { offer: Offer }) {
-  const price = money(offer.price, offer.currency);
-  const was = money(offer.originalPrice, offer.currency);
+  const price = money(offer.price, offer.currencyCode);
+  const was = money(offer.originalPrice, offer.currencyCode);
   if (!price) return null;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
@@ -106,7 +106,7 @@ export function OfferRow({ offer, divider = true }: { offer: Offer; divider?: bo
           </View>
           <Text variant="caption" tone="secondary" numberOfLines={1}>
             {offer.storeName}
-            {offer.price != null ? `  ·  ${money(offer.price, offer.currency)}` : ''}
+            {offer.price != null ? `  ·  ${money(offer.price, offer.currencyCode)}` : ''}
           </Text>
           <CardLine offer={offer} />
           <MetaLine offer={offer} />

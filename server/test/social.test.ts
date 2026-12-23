@@ -129,7 +129,7 @@ describe("polling", () => {
     expect(o.sourceAccount).toBe("@napoli");
     expect(o.sourceUrl).toBe("https://www.instagram.com/p/1/");
     expect(o.imageUrl).toBe("https://cdn.example/1.jpg");
-    expect(o.currency).toBeNull(); // no prices in the post
+    expect(o.currencyCode).toBeNull(); // no prices in the post
     expect(o.lat).toBe(6.93);
 
     const again = await pollAccount((await store.getSocial(acc.id))!);

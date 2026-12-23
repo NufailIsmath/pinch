@@ -14,13 +14,14 @@ import { OfferRow } from '@/components/offer-card';
 import { Tap } from '@/components/pressable';
 import { Text } from '@/components/text';
 import { useVoice } from '@/hooks/use-voice';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
+import { refreshPlan, showPro, watch } from '@/lib/plan';
 import { rememberOffers } from '@/lib/offer-cache';
 import type { Intent, Offer } from '@/lib/types';
 import { useApp } from '@/store/app';
 import { categoryMeta, useTheme } from '@/theme';
 
-type Turn = { id: number; query: string; status: 'loading' | 'done' | 'error'; reply?: string; intent?: Intent; offers?: Offer[] };
+type Turn = { id: number; query: string; status: 'loading' | 'done' | 'error'; reply?: string; intent?: Intent; offers?: Offer[]; searching?: boolean; upgrade?: boolean };
 
 const SUGGESTIONS = [
   'Groceries with offers near me',
@@ -32,7 +33,6 @@ const SUGGESTIONS = [
 ];
 
 function WatchSuggestion({ intent }: { intent: Intent }) {
-  const addWatch = useApp((s) => s.addWatch);
   const watchlist = useApp((s) => s.watchlist);
   const label = intent.keywords[0] ?? tr(categoryMeta[intent.categories[0]].label);
   const kind = intent.keywords[0] ? 'product' : 'category';
@@ -45,7 +45,7 @@ function WatchSuggestion({ intent }: { intent: Intent }) {
       label={tr(already ? 'Watching {name}' : 'Notify me about {label} deals', { name: label, label })}
       style={{ alignSelf: 'flex-start', marginTop: 4 }}
       onPress={() => {
-        addWatch({ kind, label, category: kind === 'category' ? intent.categories[0] : undefined });
+        if (!watch({ kind, label, category: kind === 'category' ? intent.categories[0] : undefined })) return;
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       }}
     />
@@ -64,6 +64,13 @@ export default function Assistant() {
   const [text, setText] = useState('');
   const scroll = useRef<ScrollViewInstance>(null);
   const nextId = useRef(1);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
 
   const ask = async (q: string) => {
     const query = q.trim();
@@ -76,13 +83,26 @@ export default function Assistant() {
       setTurns((ts) => ts.map((x) => (x.id === id ? { ...x, status: 'error', reply: tr('I need your location first — enable it on the Discover tab.') } : x)));
       return;
     }
+    const update = (patch: Partial<Turn>) => setTurns((ts) => ts.map((x) => (x.id === id ? { ...x, ...patch } : x)));
     try {
-      const res = await api.ask(query, location, radiusKm);
+      const res = await api.ask(query, location, radiusKm, useApp.getState().deviceId);
       rememberOffers(res.offers);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      setTurns((ts) => ts.map((x) => (x.id === id ? { ...x, status: 'done', reply: res.reply, intent: res.intent, offers: res.offers } : x)));
-    } catch {
-      setTurns((ts) => ts.map((x) => (x.id === id ? { ...x, status: 'error', reply: tr("I couldn't reach the deal hunter. Check your connection and try again.") } : x)));
+      update({ status: 'done', reply: res.reply, intent: res.intent, offers: res.offers, searching: res.pending });
+      void refreshPlan();
+      // The web search runs on the server's worker; collect what it finds.
+      for (let attempt = 0, pending = res.pending; pending && attempt < 30 && alive.current; attempt++) {
+        await new Promise((r) => setTimeout(r, 3000));
+        const more = await api.askResults(res.intent, location).catch(() => null);
+        if (!more) continue;
+        pending = more.pending;
+        rememberOffers(more.offers);
+        update({ offers: more.offers, searching: pending });
+      }
+      update({ searching: false });
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'search_limit') update({ status: 'error', reply: tr("You've used today's free searches."), upgrade: true });
+      else update({ status: 'error', reply: tr("I couldn't reach the deal hunter. Check your connection and try again.") });
     }
   };
 
@@ -149,6 +169,13 @@ export default function Assistant() {
                   <View>
                     {turn.offers?.slice(0, 12).map((o, i, arr) => <OfferRow key={o.id} offer={o} divider={i < arr.length - 1} />)}
                   </View>
+                  {turn.searching ? (
+                    <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+                      <ActivityIndicator color={t.textSecondary} />
+                      <Text tone="secondary">{tr('Checking stores and social posts nearby…')}</Text>
+                    </View>
+                  ) : null}
+                  {turn.upgrade ? <Button label={tr('See Pinch Pro')} style={{ alignSelf: 'flex-start' }} onPress={() => showPro('search')} /> : null}
                   {turn.intent ? <WatchSuggestion intent={turn.intent} /> : null}
                 </Animated.View>
               )}

@@ -56,7 +56,7 @@ export default function Saved() {
   const totals = useMemo(() => {
     const local = location?.currency ?? localCurrency();
     const by = new Map<string, number>();
-    for (const u of used) if (u.saved > 0) by.set(u.currency ?? local, (by.get(u.currency ?? local) ?? 0) + u.saved);
+    for (const u of used) if (u.saved > 0) by.set(u.currencyCode ?? local, (by.get(u.currencyCode ?? local) ?? 0) + u.saved);
     return [...by.entries()].sort(([a, x], [b, y]) => (a === local ? -1 : b === local ? 1 : y - x));
   }, [used, location?.currency]);
   const [lead, ...others] = totals;

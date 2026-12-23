@@ -12,7 +12,7 @@ upstream pinch_worker {
     server worker:8787 resolve;
 }
 
-# Per visitor address. The expensive endpoints (AI calls, sign-in) get less.
+# Per visitor address. The expensive endpoints (AI calls, account deletion) get less.
 limit_req_zone $binary_remote_addr zone=general:10m rate=10r/s;
 limit_req_zone $binary_remote_addr zone=costly:10m rate=20r/m;
 limit_req_status 429;
@@ -74,7 +74,7 @@ server {
     proxy_set_header X-Forwarded-For $remote_addr;
     proxy_set_header X-Forwarded-Proto $scheme;
     proxy_connect_timeout 5s;
-    proxy_read_timeout 130s; # a first search in a new area takes a while
+    proxy_read_timeout 30s; # slow work happens in the worker, not in a request
 
     location / {
         limit_req zone=general burst=40 nodelay;
@@ -84,7 +84,7 @@ server {
         limit_req zone=costly burst=10 nodelay;
         proxy_pass http://pinch_api;
     }
-    location ~ ^/v1/auth/(apple|google)$ {
+    location = /api/account {
         limit_req zone=costly burst=10 nodelay;
         proxy_pass http://pinch_api;
     }

@@ -5,7 +5,8 @@ import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import { api, ApiError } from '@/lib/api';
-import { loadToken, saveToken } from '@/lib/session';
+import { refreshPlan } from '@/lib/plan';
+import { accessToken, endSession } from '@/lib/session';
 import { keysOf } from '@/lib/sync-merge';
 import type { AccountData, SyncField } from '@/lib/types';
 import { tr } from '@/lib/i18n';
@@ -50,6 +51,16 @@ export function useServerSync() {
   const sessionReady = useSessionReady();
   useAccountSync(sessionReady);
 
+  // What the plan allows, at launch, on coming back and after signing in or out.
+  useEffect(() => {
+    if (!sessionReady) return;
+    void refreshPlan();
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'active') void refreshPlan();
+    });
+    return () => sub.remove();
+  }, [sessionReady, accountId]);
+
   useEffect(() => {
     if (!onboarded || !sessionReady) return;
     void (async () => {
@@ -74,15 +85,15 @@ export function useServerSync() {
   }, []);
 }
 
-/** The stored session token is read once at launch, before anything talks to the server. */
+/** The stored session is read once at launch, before anything syncs. */
 function useSessionReady() {
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    void loadToken().then(async (t) => {
+    void accessToken().then((t) => {
       // Signed in on a previous install whose keychain entry is gone (or the reverse).
       const s = useApp.getState();
       if (!t && s.account) s.setAccount(null);
-      if (t && !s.account) await saveToken(null);
+      if (t && !s.account) void endSession();
       setReady(true);
     });
   }, []);
@@ -105,7 +116,7 @@ const toWire = (s: ReturnType<typeof useApp.getState>, f: SyncField): Partial<Om
 /** The session ended on the server (signed out elsewhere, or account deleted). */
 async function dropSession(e: unknown) {
   if (e instanceof ApiError && e.status === 401) {
-    await saveToken(null);
+    await endSession();
     useApp.getState().setAccount(null);
   }
 }
@@ -139,6 +150,7 @@ async function push() {
     useApp.getState().markPushed({ changedAt, keys }, res.accepted);
     // Anything another phone changed more recently comes back here.
     useApp.getState().applyRemote(res);
+    if (res.limited.length) useApp.getState().dropDirty(res.limited);
   } catch (e) {
     await dropSession(e);
   } finally {

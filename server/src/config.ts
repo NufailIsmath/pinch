@@ -44,15 +44,20 @@ export const config = {
   dataDir: process.env.DATA_DIR ?? "./data",
   /** Postgres (with PostGIS) connection string. Without it, data lives in DATA_DIR/store.json. */
   databaseUrl: process.env.DATABASE_URL ?? "",
+  /** Supabase Auth: who people are. The service role key is only used to delete accounts. */
+  supabase: {
+    url: (process.env.SUPABASE_URL ?? "").replace(/\/$/, ""),
+    jwtSecret: process.env.SUPABASE_JWT_SECRET ?? "",
+    serviceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY ?? "",
+  },
+  /** Pinch Pro purchases. Basic limits apply only when the webhook secret is set. */
+  revenuecat: {
+    webhookSecret: process.env.REVENUECAT_WEBHOOK_SECRET ?? "",
+    entitlement: process.env.REVENUECAT_ENTITLEMENT ?? "pro",
+  },
   auth: {
-    /** iOS bundle ids allowed as the audience of Sign in with Apple tokens. */
-    appleAudiences: (process.env.APPLE_BUNDLE_IDS ?? "io.codinglegends.pinch").split(",").map((s) => s.trim()).filter(Boolean),
-    /** OAuth client ids (web, iOS, Android) allowed as the audience of Google ID tokens. */
-    googleAudiences: (process.env.GOOGLE_CLIENT_IDS ?? "").split(",").map((s) => s.trim()).filter(Boolean),
-    /** Signs sign-in nonces. Set it when running more than one server. */
-    secret: process.env.AUTH_SECRET ?? "",
-    /** Days a sign-in lasts on a phone. */
-    sessionDays: num(process.env.SESSION_DAYS, 180),
+    /** The app's bundle id, for revoking Sign in with Apple when an account is deleted. */
+    appleBundleId: (process.env.APPLE_BUNDLE_IDS ?? "io.codinglegends.pinch").split(",")[0]!.trim(),
     /** Optional: lets account deletion revoke Sign in with Apple. The key is the .p8 file's text. */
     appleTeamId: process.env.APPLE_TEAM_ID ?? "",
     appleKeyId: process.env.APPLE_KEY_ID ?? "",

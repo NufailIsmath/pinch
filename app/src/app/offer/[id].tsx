@@ -27,6 +27,7 @@ import { daysLeft, distance, expiryLabel, money, timeAgo } from '@/lib/format';
 import { openStatus, weekRows } from '@/lib/hours';
 import { cachedOffer } from '@/lib/offer-cache';
 import type { Offer } from '@/lib/types';
+import { watch } from '@/lib/plan';
 import { useApp } from '@/store/app';
 import { categoryMeta, radius, sourceLabel, useTheme } from '@/theme';
 
@@ -110,7 +111,6 @@ export default function OfferDetail() {
   const myCards = useApp((s) => s.cards);
   const markUsed = useApp((s) => s.markUsed);
   const used = useApp((s) => s.used.some((u) => u.offerId === id));
-  const addWatch = useApp((s) => s.addWatch);
   const watching = useApp((s) => (offer ? s.watchlist.some((w) => w.kind === 'store' && w.label.toLowerCase() === offer.storeName.toLowerCase()) : false));
 
   useEffect(() => {
@@ -138,8 +138,8 @@ export default function OfferDetail() {
   }
 
   const meta = categoryMeta[offer.category];
-  const price = money(offer.price, offer.currency);
-  const was = money(offer.originalPrice, offer.currency);
+  const price = money(offer.price, offer.currencyCode);
+  const was = money(offer.originalPrice, offer.currencyCode);
   const exp = expiryLabel(offer);
   const urgent = (daysLeft(offer) ?? 99) <= 1;
 
@@ -259,7 +259,7 @@ export default function OfferDetail() {
           <InfoRow
             icon={{ sf: watching ? 'bell.fill' : 'bell', md: 'notifications_none' }}
             label={tr(watching ? 'Watching {name}' : 'Watch {name}', { name: offer.storeName })}
-            onPress={watching ? undefined : () => addWatch({ kind: 'store', label: offer.storeName, category: offer.category })}
+            onPress={watching ? undefined : () => watch({ kind: 'store', label: offer.storeName, category: offer.category })}
           />
           <InfoRow
             icon={{ sf: used ? 'checkmark.circle.fill' : 'checkmark.circle', md: 'check_circle' }}

@@ -3,8 +3,8 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { distanceKm } from "../lib/geo.js";
 import { countsAs, REPORTS_TO_HIDE } from "./repo.js";
-import type { EventCount, OfferEvent, AuthProvider, Category, Community, Report, ReportReason, Vote, Device, Geo, Offer, SocialAccount, User, UserData } from "../types.js";
-import { emptyUserData, isExpiredOffer, newDevice, type NewUser, type Repo, type ScanEntry } from "./repo.js";
+import type { Job, EventCount, OfferEvent, AuthProvider, Category, Community, Report, ReportReason, Vote, Device, Geo, Offer, SocialAccount, User, UserData } from "../types.js";
+import { emptyUserData, isExpiredOffer, newDevice, type NewUser, type ProfilePatch, type Repo, type ScanEntry } from "./repo.js";
 
 type Data = {
   devices: Record<string, Device>;
@@ -12,7 +12,10 @@ type Data = {
   offerCache: Record<string, ScanEntry>;
   social: Record<string, SocialAccount>;
   users: Record<string, User>;
-  sessions: Record<string, { userId: string; expiresAt: number }>;
+  deleted: Record<string, string>;
+  counters: Record<string, { n: number; until: number }>;
+  temps: Record<string, { value: unknown; until: number }>;
+  jobs: Record<string, Job & { runAt: number; lockedUntil: number; again: boolean; attempts: number; seq: number }>;
   /** offerId -> voter -> answer */
   votes: Record<string, Record<string, { vote: Vote; at: string; net?: string | null }>>;
   shares: Record<string, { offer: Offer; at: string }>;
@@ -26,7 +29,7 @@ const clone = <T>(v: T): T => structuredClone(v);
 /** A JSON file on disk. Fine for one server and for trying Pinch out; use Postgres beyond that. */
 export class MemoryRepo implements Repo {
   readonly kind = "memory" as const;
-  private data: Data = { devices: {}, offerCache: {}, social: {}, users: {}, sessions: {}, votes: {}, shares: {}, reports: {}, moderation: {}, events: {} };
+  private data: Data = { devices: {}, offerCache: {}, social: {}, users: {}, deleted: {}, counters: {}, temps: {}, jobs: {}, votes: {}, shares: {}, reports: {}, moderation: {}, events: {} };
   private file: string | null;
   private timer: NodeJS.Timeout | null = null;
 
@@ -271,9 +274,8 @@ export class MemoryRepo implements Repo {
 
   // Users
 
-  async findUser(provider: AuthProvider, sub: string) {
-    const key = provider === "apple" ? "appleSub" : "googleSub";
-    const u = Object.values(this.data.users).find((x) => x[key] === sub);
+  async findByAuthId(authId: string) {
+    const u = Object.values(this.data.users).find((x) => x.authId === authId);
     return u && clone(u);
   }
 
@@ -283,24 +285,19 @@ export class MemoryRepo implements Repo {
   }
 
   async createUser(input: NewUser) {
-    const user: User = {
-      id: randomUUID(),
-      appleSub: input.provider === "apple" ? input.sub : null,
-      googleSub: input.provider === "google" ? input.sub : null,
-      email: input.email,
-      name: input.name,
-      createdAt: new Date().toISOString(),
-      ...emptyUserData(),
-    };
+    const existing = await this.findByAuthId(input.authId);
+    if (existing) return existing;
+    const user: User = { id: randomUUID(), ...input, proUntil: null, billingEventAt: 0, createdAt: new Date().toISOString(), ...emptyUserData() };
     this.data.users[user.id] = user;
     this.persist();
     return clone(user);
   }
 
-  async updateProfile(id: string, patch: Partial<Pick<User, "appleSub" | "googleSub" | "email" | "name">> & { appleRefresh?: string | null }) {
+  async updateProfile(id: string, patch: ProfilePatch) {
     const u = this.data.users[id];
     if (!u) return undefined;
-    for (const k of ["appleSub", "googleSub", "email", "name"] as const) if (patch[k] && !u[k]) u[k] = patch[k]!;
+    for (const k of ["email", "name"] as const) if (patch[k] && !u[k]) u[k] = patch[k]!;
+    if (patch.providers) u.providers = patch.providers;
     if (patch.appleRefresh) u.appleRefresh = patch.appleRefresh;
     this.persist();
     return clone(u);
@@ -316,33 +313,86 @@ export class MemoryRepo implements Repo {
     return clone(u);
   }
 
+  async setPro(authId: string, proUntil: string | null, eventAt: number) {
+    const u = Object.values(this.data.users).find((x) => x.authId === authId);
+    if (!u || eventAt < (u.billingEventAt ?? 0)) return;
+    Object.assign(u, { proUntil, billingEventAt: eventAt });
+    this.persist();
+  }
+
   async deleteUser(id: string) {
+    const u = this.data.users[id];
+    if (u?.authId) this.data.deleted[u.authId] = new Date().toISOString();
     delete this.data.users[id];
-    for (const [k, s] of Object.entries(this.data.sessions)) if (s.userId === id) delete this.data.sessions[k];
     for (const d of Object.values(this.data.devices)) if (d.userId === id) d.userId = null;
     this.persist();
   }
 
-  // Sessions
+  async isDeleted(authId: string) {
+    return authId in this.data.deleted;
+  }
 
-  async createSession(tokenHash: string, userId: string, expiresAt: Date) {
-    this.data.sessions[tokenHash] = { userId, expiresAt: expiresAt.getTime() };
+  // Shared state
+
+  async count(key: string, ttlMs: number, by = 1) {
+    const now = Date.now();
+    let c = this.data.counters[key];
+    if (!c || c.until <= now) c = { n: 0, until: now + ttlMs };
+    if (by) {
+      c.n += by;
+      this.data.counters[key] = c;
+      if (Object.keys(this.data.counters).length > 20_000) for (const [k, v] of Object.entries(this.data.counters)) if (v.until <= now) delete this.data.counters[k];
+      this.persist();
+    }
+    return c.n;
+  }
+
+  async putTemp(key: string, value: unknown, ttlMs: number) {
+    for (const [k, v] of Object.entries(this.data.temps)) if (v.until <= Date.now()) delete this.data.temps[k];
+    this.data.temps[key] = { value: clone(value), until: Date.now() + ttlMs };
     this.persist();
   }
 
-  async sessionUser(tokenHash: string) {
-    const s = this.data.sessions[tokenHash];
-    if (!s) return undefined;
-    if (s.expiresAt < Date.now()) {
-      delete this.data.sessions[tokenHash];
-      this.persist();
-      return undefined;
-    }
-    return this.getUser(s.userId);
+  async takeTemp<T>(key: string) {
+    const t = this.data.temps[key];
+    delete this.data.temps[key];
+    this.persist();
+    return t && t.until > Date.now() ? (t.value as T) : undefined;
   }
 
-  async deleteSession(tokenHash: string) {
-    delete this.data.sessions[tokenHash];
+  // Jobs
+
+  private seq = 0;
+
+  async enqueue(job: Job) {
+    const old = this.data.jobs[job.key];
+    if (old) {
+      old.payload = clone(job.payload);
+      old.again = old.lockedUntil > Date.now();
+    } else {
+      this.data.jobs[job.key] = { ...clone(job), runAt: job.runAt ?? Date.now(), lockedUntil: 0, again: false, attempts: 0, seq: Date.now() * 1000 + (this.seq++ % 1000) };
+    }
+    this.persist();
+  }
+
+  async claimJob() {
+    const now = Date.now();
+    const all = Object.values(this.data.jobs);
+    const busy = new Set(all.filter((j) => j.group && j.lockedUntil >= now).map((j) => j.group));
+    const job = all.filter((j) => j.runAt <= now && j.lockedUntil < now && !(j.group && busy.has(j.group))).sort((a, b) => a.seq - b.seq)[0];
+    if (!job) return undefined;
+    job.lockedUntil = now + 5 * 60_000;
+    job.attempts++;
+    this.persist();
+    return clone({ key: job.key, kind: job.kind, payload: job.payload, group: job.group });
+  }
+
+  async finishJob(key: string, ok: boolean) {
+    const job = this.data.jobs[key];
+    if (!job) return;
+    if (job.again) Object.assign(job, { again: false, lockedUntil: 0, attempts: 0, runAt: Date.now() });
+    else if (!ok && job.attempts < 3) Object.assign(job, { lockedUntil: 0, runAt: Date.now() + 30_000 });
+    else delete this.data.jobs[key];
     this.persist();
   }
 }

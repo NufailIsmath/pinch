@@ -18,6 +18,7 @@
     "@google/genai": "^3.11.0",
     "@hono/node-server": "^2.1.13",
     "@napi-rs/canvas": "^1.2.1",
+    "@supabase/supabase-js": "^2.121.0",
     "expo-server-sdk": "^8.0.0",
     "hono": "^5.0.3",
     "jose": "^6.3.1",

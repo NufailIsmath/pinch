@@ -1,14 +1,17 @@
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Crypto from 'expo-crypto';
 import { Platform } from 'react-native';
+import { finishSignIn, signOut as endAccount } from './account';
 import { api } from './api';
-import { saveToken } from './session';
-import type { Account, AccountData, AuthProvider } from './types';
+import { supabase } from './supabase';
+import type { AuthProvider } from './types';
 import { useApp } from '@/store/app';
 
+export { sendEmailCode, verifyEmailCode } from './account';
+
 /**
- * Sign in with Apple (iOS) and Google (iOS + Android). Both hand the app an ID token
- * that the server checks; the server then gives back its own session token.
+ * Sign in with Apple (iOS), Google (iOS + Android) or a code by email. Apple and
+ * Google hand the app an ID token, which Supabase checks and turns into a session.
  */
 
 const googleWebClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
@@ -33,16 +36,18 @@ function googleSdk(): GoogleModule | null {
 export class SignInCancelled extends Error {}
 
 export async function availableProviders(): Promise<AuthProvider[]> {
-  const server = await api.authConfig().catch(() => ({ apple: false, google: false }));
+  if (!supabase) return [];
   const out: AuthProvider[] = [];
-  if (server.apple && Platform.OS === 'ios' && (await AppleAuthentication.isAvailableAsync().catch(() => false))) out.push('apple');
-  if (server.google && (Platform.OS === 'ios' ? googleIosClientId : googleWebClientId) && googleSdk()) out.push('google');
+  if (Platform.OS === 'ios' && (await AppleAuthentication.isAvailableAsync().catch(() => false))) out.push('apple');
+  if ((Platform.OS === 'ios' ? googleIosClientId : googleWebClientId) && googleSdk()) out.push('google');
+  out.push('email');
   return out;
 }
 
 export async function signInWithApple() {
-  const { nonce } = await api.nonce();
-  // Apple puts what we pass into the token; the server checks it against sha256(nonce).
+  if (!supabase) throw new Error('Sign-in isn’t set up in this build');
+  const nonce = Crypto.randomUUID();
+  // Apple puts the hash into its token; Supabase checks it against the raw value.
   const hashed = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, nonce);
   let cred: AppleAuthentication.AppleAuthenticationCredential;
   try {
@@ -55,49 +60,45 @@ export async function signInWithApple() {
     throw e;
   }
   if (!cred.identityToken) throw new Error('Apple did not return a token');
-  // Apple shares the name only the first time, so pass it along.
-  const name = cred.fullName ? AppleAuthentication.formatFullName(cred.fullName).trim() || null : null;
-  return finish(await api.signIn('apple', { idToken: cred.identityToken, nonce, name, authorizationCode: cred.authorizationCode }));
+  const { error } = await supabase.auth.signInWithIdToken({ provider: 'apple', token: cred.identityToken, nonce });
+  if (error) throw error;
+  // Apple shares the name only the first time, so keep it now.
+  const name = cred.fullName ? AppleAuthentication.formatFullName(cred.fullName).trim() : '';
+  if (name) {
+    await supabase.auth.updateUser({ data: { full_name: name } }).catch(() => {});
+    await supabase.auth.refreshSession().catch(() => {});
+  }
+  const account = await finishSignIn();
+  // Lets "Delete account" also revoke Sign in with Apple.
+  if (cred.authorizationCode) await api.appleCode(cred.authorizationCode).catch(() => {});
+  return account;
 }
 
 export async function signInWithGoogle() {
   const sdk = googleSdk();
-  if (!sdk) throw new Error('Google sign-in needs a development build');
+  if (!sdk || !supabase) throw new Error('Google sign-in needs a development build');
   const { GoogleSignin, isSuccessResponse, isErrorWithCode, statusCodes } = sdk;
   try {
     await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
     const res = await GoogleSignin.signIn();
     if (!isSuccessResponse(res)) throw new SignInCancelled();
     if (!res.data.idToken) throw new Error('Google did not return a token');
-    return finish(await api.signIn('google', { idToken: res.data.idToken, name: res.data.user.name }));
+    const { error } = await supabase.auth.signInWithIdToken({ provider: 'google', token: res.data.idToken });
+    if (error) throw error;
+    return finishSignIn();
   } catch (e) {
     if (isErrorWithCode(e) && e.code === statusCodes.SIGN_IN_CANCELLED) throw new SignInCancelled();
     throw e;
   }
 }
 
-/** Store the session, then combine this phone's data with the account's. */
-async function finish(res: { token: string; user: Account & { data: AccountData } }) {
-  await saveToken(res.token);
-  const { data: _data, ...account } = res.user;
-  const s = useApp.getState();
-  s.setAccount(account);
-  const merged = await api.merge({
-    watchlist: s.watchlist,
-    saved: Object.values(s.saved).map(({ offer, savedAt }) => ({ offer, savedAt })),
-    used: s.used,
-    prefs: { radiusKm: s.radiusKm, interests: s.interests, expiryReminders: s.expiryReminders, cards: s.cards },
-  });
-  useApp.getState().applyRemote(merged, { force: true });
-  return account;
+async function leaveGoogle() {
+  if (useApp.getState().account?.providers.includes('google')) await googleSdk()?.GoogleSignin.signOut().catch(() => {});
 }
 
-/** Sign out on this phone. What's on the phone stays; the account keeps its copy. */
 export async function signOut() {
-  await api.signOut().catch(() => {});
-  await saveToken(null);
-  if (useApp.getState().account?.providers.includes('google')) await googleSdk()?.GoogleSignin.signOut().catch(() => {});
-  useApp.getState().setAccount(null);
+  await leaveGoogle();
+  await endAccount();
 }
 
 export async function deleteAccount() {

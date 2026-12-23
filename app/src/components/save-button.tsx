@@ -3,6 +3,7 @@ import * as Haptics from 'expo-haptics';
 import { useEffect } from 'react';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring } from 'react-native-reanimated';
 import { api } from '@/lib/api';
+import { roomFor } from '@/lib/plan';
 import { cancelReminder, scheduleExpiryReminder } from '@/hooks/use-sync';
 import type { Offer } from '@/lib/types';
 import { useApp, useIsSaved } from '@/store/app';
@@ -25,6 +26,7 @@ export function SaveButton({ offer, size = 36, floating = false }: { offer: Offe
   }, [saved, scale]);
 
   const onPress = async () => {
+    if (!useApp.getState().saved[offer.id] && !roomFor('saved')) return;
     const existing = useApp.getState().saved[offer.id]?.reminderId;
     const nowSaved = toggle(offer);
     void Haptics.impactAsync(nowSaved ? Haptics.ImpactFeedbackStyle.Medium : Haptics.ImpactFeedbackStyle.Light);

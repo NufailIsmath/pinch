@@ -123,8 +123,8 @@ export function endsLabel(o: Pick<Offer, "validUntil">, now = Date.now()): strin
 }
 
 export const priceLine = (o: Offer) => {
-  if (o.price == null || !o.currency) return null;
-  return { now: formatMoney(o.price, o.currency), was: o.originalPrice != null ? formatMoney(o.originalPrice, o.currency) : null };
+  if (o.price == null || !o.currencyCode) return null;
+  return { now: formatMoney(o.price, o.currencyCode), was: o.originalPrice != null ? formatMoney(o.originalPrice, o.currencyCode) : null };
 };
 
 /* ---------- Layout ---------- */

@@ -1,8 +1,15 @@
-import type { EventCount, OfferEvent, AuthProvider, Category, Community, Report, ReportReason, Vote, Device, Geo, Offer, SocialAccount, User, UserData } from "../types.js";
+import type { Job, EventCount, OfferEvent, AuthProvider, Category, Community, Report, ReportReason, Vote, Device, Geo, Offer, SocialAccount, User, UserData } from "../types.js";
 
 export type ScanEntry = { offers: Offer[]; fetchedAt: number };
 
-export type NewUser = { provider: AuthProvider; sub: string; email: string | null; name: string | null };
+export type NewUser = { authId: string; providers: AuthProvider[]; email: string | null; name: string | null };
+
+export type ProfilePatch = {
+  email?: string | null;
+  name?: string | null;
+  providers?: AuthProvider[];
+  appleRefresh?: string | null;
+};
 
 /**
  * Everything the server keeps. Two implementations:
@@ -57,18 +64,30 @@ export interface Repo {
   getShare(offerId: string): Promise<Offer | undefined>;
 
   // Accounts
-  findUser(provider: AuthProvider, sub: string): Promise<User | undefined>;
+  findByAuthId(authId: string): Promise<User | undefined>;
   getUser(id: string): Promise<User | undefined>;
+  /** Returns the existing account if another request created it first. */
   createUser(input: NewUser): Promise<User>;
-  /** Fill in profile fields (email, name, second provider) without overwriting what's known. */
-  updateProfile(id: string, patch: Partial<Pick<User, "appleSub" | "googleSub" | "email" | "name">> & { appleRefresh?: string | null }): Promise<User | undefined>;
+  /** Fill in profile fields without overwriting what's known. */
+  updateProfile(id: string, patch: ProfilePatch): Promise<User | undefined>;
   setUserData(id: string, data: Partial<UserData>): Promise<User | undefined>;
+  /** Set what a billing event says, unless a newer event already did. */
+  setPro(authId: string, proUntil: string | null, eventAt: number): Promise<void>;
+  /** Removes the account and everything synced, and remembers that it was deleted. */
   deleteUser(id: string): Promise<void>;
+  isDeleted(authId: string): Promise<boolean>;
 
-  // Sessions (opaque tokens; only their SHA-256 is stored)
-  createSession(tokenHash: string, userId: string, expiresAt: Date): Promise<void>;
-  sessionUser(tokenHash: string): Promise<User | undefined>;
-  deleteSession(tokenHash: string): Promise<void>;
+  // State shared by every API copy
+  /** Add `by` to a counter that resets `ttlMs` after it starts; returns the new value. by 0 just reads. */
+  count(key: string, ttlMs: number, by?: number): Promise<number>;
+  putTemp(key: string, value: unknown, ttlMs: number): Promise<void>;
+  takeTemp<T>(key: string): Promise<T | undefined>;
+
+  // Work queued for the worker
+  /** A job with the same key is not queued twice; if it is running, it runs once more afterwards. */
+  enqueue(job: Job): Promise<void>;
+  claimJob(): Promise<Job | undefined>;
+  finishJob(key: string, ok: boolean): Promise<void>;
 }
 
 export const emptyUserData = (): UserData => ({ watchlist: [], saved: [], used: [], prefs: null, changedAt: {} });

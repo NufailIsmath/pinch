@@ -1,6 +1,7 @@
 import Constants from 'expo-constants';
-import { currentToken } from './session';
-import type { Account, AccountData, Alert, AuthProvider, Category, Community, Geo, Intent, Offer, ReportReason, SyncField, Vote, WatchItem } from './types';
+import type { Plan } from './plan';
+import { accessToken } from './session';
+import type { Account, AccountData, Alert, Category, Community, Geo, Intent, Offer, ReportReason, SyncField, Vote, WatchItem } from './types';
 
 /**
  * API base URL. Set EXPO_PUBLIC_API_URL for production; in development we
@@ -18,6 +19,8 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /** Set for plan limits, e.g. `search_limit`. */
+    readonly code?: string,
   ) {
     super(message);
   }
@@ -27,18 +30,19 @@ async function request<T>(path: string, init?: RequestInit & { timeoutMs?: numbe
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), init?.timeoutMs ?? 90_000);
   try {
+    const token = await accessToken();
     const res = await fetch(`${API_URL}${path}`, {
       ...init,
       signal: ctrl.signal,
       headers: {
         'content-type': 'application/json',
-        ...(currentToken() ? { authorization: `Bearer ${currentToken()}` } : {}),
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
         ...(init?.headers ?? {}),
       },
     });
     if (!res.ok) {
-      const msg = await res.json().then((b: { error?: string }) => b.error).catch(() => undefined);
-      throw new ApiError(res.status, msg ?? `Request failed (${res.status})`);
+      const body = await res.json().then((b: { error?: string; code?: string }) => b).catch(() => null);
+      throw new ApiError(res.status, body?.error ?? `Request failed (${res.status})`, body?.code);
     }
     return (await res.json()) as T;
   } finally {
@@ -54,16 +58,21 @@ const geoQuery = (g: Geo) =>
 
 export const api = {
   feed: (geo: Geo, categories: Category[], radiusKm: number) =>
-    request<{ offers: Offer[]; updatedAt: string }>(
+    request<{ offers: Offer[]; pending: boolean; updatedAt: string }>(
       `/v1/feed?${geoQuery(geo)}&radiusKm=${radiusKm}&categories=${categories.join(',')}`,
     ),
 
-  ask: (text: string, location: Geo, radiusKm: number) =>
-    request<{ reply: string; intent: Intent; offers: Offer[] }>('/v1/assistant', {
+  ask: (text: string, location: Geo, radiusKm: number, deviceId: string) =>
+    request<{ reply: string; intent: Intent; offers: Offer[]; pending: boolean }>('/v1/assistant', {
       method: 'POST',
-      body: JSON.stringify({ text, location, radiusKm }),
-      timeoutMs: 180_000,
+      body: JSON.stringify({ text, location, radiusKm, deviceId }),
+      timeoutMs: 60_000,
     }),
+  /** Check back on a search the server is still running. */
+  askResults: (intent: Intent, location: Geo) =>
+    request<{ offers: Offer[]; pending: boolean }>('/v1/assistant/results', { method: 'POST', body: JSON.stringify({ intent, location }), timeoutMs: 20_000 }),
+
+  plan: (deviceId: string) => request<Plan>('/v1/plan', { headers: { 'x-device-id': deviceId }, timeoutMs: 15_000 }),
 
   offer: (id: string) => request<Offer>(`/v1/offers/${id}`),
 
@@ -91,22 +100,14 @@ export const api = {
   /** A public link with a rich preview (WhatsApp, iMessage…) plus ready-made message text. */
   shareLink: (offerId: string) => request<{ url: string; text: string }>(`/v1/offers/${offerId}/share`, { method: 'POST', timeoutMs: 10_000 }),
 
-  /* Accounts */
-  authConfig: () => request<{ apple: boolean; google: boolean }>('/v1/auth/config', { timeoutMs: 10_000 }),
-  nonce: () => request<{ nonce: string }>('/v1/auth/nonce', { timeoutMs: 15_000 }),
-  signIn: (provider: AuthProvider, body: { idToken: string; nonce?: string; name?: string | null; authorizationCode?: string | null }) =>
-    request<{ token: string; user: Account & { data: AccountData }; isNew: boolean }>(`/v1/auth/${provider}`, {
-      method: 'POST',
-      body: JSON.stringify(body),
-      timeoutMs: 30_000,
-    }),
-  signOut: () => request<{ ok: true }>('/v1/auth/signout', { method: 'POST', timeoutMs: 10_000 }),
+  /* Accounts (signing in itself is between the app and Supabase) */
   me: () => request<Account & { data: AccountData }>('/v1/me', { timeoutMs: 20_000 }),
-  deleteAccount: () => request<{ ok: true }>('/v1/me', { method: 'DELETE', timeoutMs: 20_000 }),
+  appleCode: (authorizationCode: string) => request<{ ok: true }>('/v1/me/apple', { method: 'POST', body: JSON.stringify({ authorizationCode }), timeoutMs: 20_000 }),
+  deleteAccount: () => request<{ ok: true }>('/api/account', { method: 'DELETE', timeoutMs: 30_000 }),
   /** First sign-in on this phone: combine its data with the account's. */
   merge: (data: Omit<AccountData, 'changedAt'>) =>
     request<AccountData>('/v1/me/merge', { method: 'POST', body: JSON.stringify(data), timeoutMs: 30_000 }),
   /** Push changed fields; the reply is the account's data after last-writer-wins. */
   push: (data: Partial<Omit<AccountData, 'changedAt'>> & { changedAt: Partial<Record<SyncField, string>> }) =>
-    request<AccountData & { accepted: SyncField[] }>('/v1/me/data', { method: 'PUT', body: JSON.stringify(data), timeoutMs: 30_000 }),
+    request<AccountData & { accepted: SyncField[]; limited: SyncField[] }>('/v1/me/data', { method: 'PUT', body: JSON.stringify(data), timeoutMs: 30_000 }),
 };

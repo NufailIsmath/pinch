@@ -8,7 +8,7 @@ import { config } from "../config.js";
  */
 export const appleRevocationEnabled = () => Boolean(config.auth.appleTeamId && config.auth.appleKeyId && config.auth.applePrivateKey);
 
-const clientId = () => config.auth.appleAudiences[0]!;
+const clientId = () => config.auth.appleBundleId;
 
 async function clientSecret() {
   const key = await importPKCS8(config.auth.applePrivateKey, "ES256");

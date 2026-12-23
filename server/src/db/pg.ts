@@ -4,8 +4,8 @@ import { fileURLToPath } from "node:url";
 import postgres, { type Sql, type TransactionSql } from "postgres";
 
 type Q = Sql | TransactionSql;
-import type { EventCount, EventKind, OfferEvent, AuthProvider, Category, Community, Report, ReportReason, Vote, Device, Geo, Offer, SocialAccount, User, UserData } from "../types.js";
-import { isExpiredOffer, type NewUser, type Repo, type ScanEntry, REPORTS_TO_HIDE } from "./repo.js";
+import type { Job, EventCount, EventKind, OfferEvent, AuthProvider, Category, Community, Report, ReportReason, Vote, Device, Geo, Offer, SocialAccount, User, UserData } from "../types.js";
+import { isExpiredOffer, type NewUser, type ProfilePatch, type Repo, type ScanEntry, REPORTS_TO_HIDE } from "./repo.js";
 
 const MIGRATIONS = join(dirname(fileURLToPath(import.meta.url)), "migrations");
 
@@ -28,8 +28,10 @@ type DeviceRow = {
 
 type UserRow = {
   id: string;
-  apple_sub: string | null;
-  google_sub: string | null;
+  auth_id: string;
+  providers: User["providers"];
+  pro_until: Date | null;
+  billing_event_at: string;
   email: string | null;
   name: string | null;
   watchlist: User["watchlist"];
@@ -57,9 +59,11 @@ const toDevice = (r: DeviceRow): Device => ({
 
 const toUser = (r: UserRow): User => ({
   id: r.id,
-  appleSub: r.apple_sub,
+  authId: r.auth_id,
+  providers: r.providers,
+  proUntil: r.pro_until?.toISOString() ?? null,
+  billingEventAt: Number(r.billing_event_at),
   appleRefresh: r.apple_refresh,
-  googleSub: r.google_sub,
   email: r.email,
   name: r.name,
   watchlist: r.watchlist,
@@ -365,11 +369,8 @@ export class PgRepo implements Repo {
 
   // Users
 
-  async findUser(provider: AuthProvider, sub: string) {
-    const [r] =
-      provider === "apple"
-        ? await this.sql<UserRow[]>`select * from users where apple_sub = ${sub}`
-        : await this.sql<UserRow[]>`select * from users where google_sub = ${sub}`;
+  async findByAuthId(authId: string) {
+    const [r] = await this.sql<UserRow[]>`select * from users where auth_id = ${authId}`;
     return r && toUser(r);
   }
 
@@ -380,19 +381,19 @@ export class PgRepo implements Repo {
 
   async createUser(input: NewUser) {
     const [r] = await this.sql<UserRow[]>`
-      insert into users (apple_sub, google_sub, email, name)
-      values (${input.provider === "apple" ? input.sub : null}, ${input.provider === "google" ? input.sub : null}, ${input.email}, ${input.name})
+      insert into users (auth_id, providers, email, name)
+      values (${input.authId}, ${input.providers}::text[], ${input.email}, ${input.name})
+      on conflict (auth_id) do update set auth_id = excluded.auth_id
       returning *`;
     return toUser(r);
   }
 
-  async updateProfile(id: string, patch: Partial<Pick<User, "appleSub" | "googleSub" | "email" | "name">> & { appleRefresh?: string | null }) {
+  async updateProfile(id: string, patch: ProfilePatch) {
     const [r] = await this.sql<UserRow[]>`
       update users set
-        apple_sub = coalesce(apple_sub, ${patch.appleSub ?? null}),
-        google_sub = coalesce(google_sub, ${patch.googleSub ?? null}),
         email = coalesce(email, ${patch.email ?? null}),
         name = coalesce(name, ${patch.name ?? null}),
+        providers = coalesce(${patch.providers ?? null}::text[], providers),
         apple_refresh = coalesce(${patch.appleRefresh ?? null}, apple_refresh)
       where id = ${id} returning *`;
     return r && toUser(r);
@@ -411,25 +412,83 @@ export class PgRepo implements Repo {
     return r && toUser(r);
   }
 
+  async setPro(authId: string, proUntil: string | null, eventAt: number) {
+    await this.sql`
+      update users set pro_until = ${proUntil}::timestamptz, billing_event_at = ${eventAt}
+      where auth_id = ${authId} and billing_event_at <= ${eventAt}`;
+  }
+
   async deleteUser(id: string) {
-    // Sessions go with the user (cascade); devices are kept but unlinked.
-    await this.sql`delete from users where id = ${id}`;
+    // Devices are kept but unlinked.
+    await this.sql.begin(async (tx) => {
+      await tx`insert into deleted_accounts (auth_id) select auth_id from users where id = ${id} and auth_id is not null on conflict do nothing`;
+      await tx`delete from users where id = ${id}`;
+    });
   }
 
-  // Sessions
-
-  async createSession(tokenHash: string, userId: string, expiresAt: Date) {
-    await this.sql`insert into sessions (token_hash, user_id, expires_at) values (${tokenHash}, ${userId}, ${expiresAt}::timestamptz)`;
+  async isDeleted(authId: string) {
+    return (await this.sql`select 1 from deleted_accounts where auth_id = ${authId}`).length > 0;
   }
 
-  async sessionUser(tokenHash: string) {
-    const [r] = await this.sql<UserRow[]>`
-      select u.* from sessions s join users u on u.id = s.user_id
-      where s.token_hash = ${tokenHash} and s.expires_at > now()`;
-    return r && toUser(r);
+  // Shared state
+
+  async count(key: string, ttlMs: number, by = 1) {
+    if (!by) {
+      const [r] = await this.sql<{ n: number }[]>`select n from counters where key = ${key} and expires_at > now()`;
+      return r?.n ?? 0;
+    }
+    const [r] = await this.sql<{ n: number }[]>`
+      insert into counters (key, n, expires_at) values (${key}, ${by}, now() + ${ttlMs} * interval '1 millisecond')
+      on conflict (key) do update set
+        n = case when counters.expires_at > now() then counters.n + ${by} else ${by} end,
+        expires_at = case when counters.expires_at > now() then counters.expires_at else excluded.expires_at end
+      returning n`;
+    if (Math.random() < 0.001) await this.sql`delete from counters where expires_at <= now()`;
+    return r.n;
   }
 
-  async deleteSession(tokenHash: string) {
-    await this.sql`delete from sessions where token_hash = ${tokenHash}`;
+  async putTemp(key: string, value: unknown, ttlMs: number) {
+    await this.sql`delete from temp_values where expires_at <= now()`;
+    await this.sql`
+      insert into temp_values (key, value, expires_at) values (${key}, ${this.sql.json(j(value))}, now() + ${ttlMs} * interval '1 millisecond')
+      on conflict (key) do update set value = excluded.value, expires_at = excluded.expires_at`;
+  }
+
+  async takeTemp<T>(key: string) {
+    const [r] = await this.sql<{ value: T; live: boolean }[]>`delete from temp_values where key = ${key} returning value, expires_at > now() as live`;
+    return r?.live ? r.value : undefined;
+  }
+
+  // Jobs
+
+  async enqueue(job: Job) {
+    await this.sql`
+      insert into jobs (key, kind, payload, grp, run_after)
+      values (${job.key}, ${job.kind}, ${this.sql.json(j(job.payload))}, ${job.group ?? null}, ${new Date(job.runAt ?? Date.now())}::timestamptz)
+      on conflict (key) do update set payload = excluded.payload, again = coalesce(jobs.locked_until > now(), false)`;
+  }
+
+  async claimJob() {
+    const [r] = await this.sql<{ key: string; kind: Job["kind"]; payload: unknown; grp: string | null }[]>`
+      update jobs set locked_until = now() + interval '5 minutes', attempts = attempts + 1
+      where key = (
+        select key from jobs j
+        where run_after <= now() and (locked_until is null or locked_until < now())
+          and (grp is null or not exists (select 1 from jobs o where o.grp = j.grp and o.locked_until >= now()))
+        order by created_at
+        for update skip locked
+        limit 1)
+      returning key, kind, payload, grp`;
+    return r && { key: r.key, kind: r.kind, payload: r.payload, group: r.grp };
+  }
+
+  async finishJob(key: string, ok: boolean) {
+    await this.sql.begin(async (tx) => {
+      const [job] = await tx<{ again: boolean; attempts: number }[]>`select again, attempts from jobs where key = ${key} for update`;
+      if (!job) return;
+      if (job.again) await tx`update jobs set again = false, locked_until = null, attempts = 0, run_after = now() where key = ${key}`;
+      else if (!ok && job.attempts < 3) await tx`update jobs set locked_until = null, run_after = now() + interval '30 seconds' where key = ${key}`;
+      else await tx`delete from jobs where key = ${key}`;
+    });
   }
 }

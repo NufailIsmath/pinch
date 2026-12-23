@@ -1,15 +1,17 @@
 import { createHash } from "node:crypto";
 import { esc, page } from "../lib/html.js";
+import { fail } from "../lib/http.js";
 import { Hono } from "hono";
 import { z } from "zod";
 import { config, socialEnabled } from "../config.js";
 import { fromFacebookHours } from "../lib/hours.js";
 import { store } from "../store.js";
 import { CategorySchema, type Category } from "../types.js";
+import { queuePoll } from "../jobs/queue.js";
 import { graph, GraphError } from "./graph.js";
-import { accountId, follow, pollAccount, publicAccount } from "./ingest.js";
+import { accountId, follow, publicAccount } from "./ingest.js";
 import { facebookPage } from "./platforms.js";
-import { isAdmin } from "../lib/admin.js";
+import { requireAdmin } from "../lib/admin.js";
 import { parseSignedRequest, seal, signState, verifyState, verifyWebhookSignature } from "./secrets.js";
 
 export const social = new Hono();
@@ -54,7 +56,7 @@ social.get("/business", (c) =>
 );
 
 social.get("/v1/social/connect", (c) => {
-  if (!socialEnabled.connect) return c.json({ error: "Social connect is not configured" }, 503);
+  if (!socialEnabled.connect) throw fail(503, "Social connect is not configured");
   const url = new URL(`https://www.facebook.com/${config.meta.graphVersion}/dialog/oauth`);
   url.searchParams.set("client_id", config.meta.appId);
   url.searchParams.set("redirect_uri", redirectUri());
@@ -74,7 +76,7 @@ type PageAccount = {
 };
 
 social.get("/v1/social/callback", async (c) => {
-  if (!socialEnabled.connect) return c.json({ error: "Social connect is not configured" }, 503);
+  if (!socialEnabled.connect) throw fail(503, "Social connect is not configured");
   const { code, state, error_description } = c.req.query();
   if (!code) return c.html(page("Not connected", `<h1>Not connected</h1><p>${esc(error_description ?? "You cancelled the connection.")}</p><a class="btn" href="/business">Try again</a>`), 400);
   if (!state || !verifyState(state)) return c.html(page("Link expired", `<h1>That link expired</h1><a class="btn" href="/business">Start again</a>`), 400);
@@ -117,13 +119,13 @@ social.get("/v1/social/callback", async (c) => {
       await graph(`${p.id}/subscribed_apps`, { subscribed_fields: "feed" }, p.access_token, { method: "POST" }).catch((e) =>
         console.warn(`[social] webhook subscribe failed for ${p.id}:`, (e as Error).message),
       );
-      void pollAccount(fb).catch(() => {});
+      await queuePoll(fb.id);
 
       const ig = p.instagram_business_account;
       if (ig?.username) {
         const acc = await follow({ ...common, platform: "instagram", handle: ig.username, igUserId: ig.id });
         connected.push(`@${ig.username}`);
-        void pollAccount(acc).catch(() => {});
+        await queuePoll(acc.id);
       }
     }
 
@@ -149,22 +151,6 @@ social.get("/v1/social/webhook", (c) => {
   return c.text("forbidden", 403);
 });
 
-const pending = new Map<string, NodeJS.Timeout>();
-/** Several edits arrive in bursts; poll once, a minute after the last one. */
-function schedulePoll(id: string) {
-  clearTimeout(pending.get(id));
-  pending.set(
-    id,
-    setTimeout(() => {
-      pending.delete(id);
-      void store
-        .getSocial(id)
-        .then((acc) => acc && pollAccount(acc))
-        .catch(() => {});
-    }, 60_000),
-  );
-}
-
 type WebhookBody = {
   object?: string;
   entry?: { id: string; changes?: { field: string; value?: { item?: string; verb?: string } }[] }[];
@@ -185,7 +171,8 @@ social.post("/v1/social/webhook", async (c) => {
         (ch) => ch.field === "feed" && ["post", "status", "photo", "video", "share"].includes(ch.value?.item ?? "") && ch.value?.verb !== "remove",
       );
       const id = accountId("facebook", e.id);
-      if (relevant && (await store.getSocial(id))) schedulePoll(id);
+      // Several edits arrive in bursts; the queue keeps one poll, a minute after the first.
+      if (relevant && (await store.getSocial(id))) await queuePoll(id, 60_000);
     }
   }
   // Always 200 quickly, or Meta retries and eventually disables the subscription.
@@ -226,8 +213,8 @@ social.get("/v1/social/data-deletion/:code", (c) =>
 
 /* ---------- Admin: follow accounts by hand ---------- */
 
-social.use("/v1/social/accounts/*", async (c, next) => (isAdmin(c.req.header("authorization")) ? next() : c.json({ error: "unauthorized" }, 401)));
-social.use("/v1/social/accounts", async (c, next) => (isAdmin(c.req.header("authorization")) ? next() : c.json({ error: "unauthorized" }, 401)));
+social.use("/v1/social/accounts/*", requireAdmin);
+social.use("/v1/social/accounts", requireAdmin);
 
 social.get("/v1/social/accounts", async (c) => c.json((await store.allSocial()).map(publicAccount)));
 
@@ -243,21 +230,21 @@ const FollowBody = z.object({
 
 social.post("/v1/social/accounts", async (c) => {
   const body = FollowBody.safeParse(await c.req.json().catch(() => null));
-  if (!body.success) return c.json({ error: body.error.issues[0]?.message ?? "invalid body" }, 400);
+  if (!body.success) throw fail(400, body.error.issues[0]?.message ?? "invalid body");
   const acc = await follow({ ...body.data, origin: "manual" });
-  const found = await pollAccount(acc).catch(() => []);
-  return c.json({ account: publicAccount((await store.getSocial(acc.id))!), newOffers: found.length }, 201);
+  await queuePoll(acc.id);
+  return c.json({ account: publicAccount((await store.getSocial(acc.id))!), queued: true }, 201);
 });
 
 social.post("/v1/social/accounts/:id/poll", async (c) => {
   const acc = await store.getSocial(c.req.param("id"));
-  if (!acc) return c.json({ error: "not found" }, 404);
-  const found = await pollAccount({ ...acc, lastPolledAt: null });
-  return c.json({ account: publicAccount((await store.getSocial(acc.id))!), newOffers: found.length });
+  if (!acc) throw fail(404, "not found");
+  await queuePoll(acc.id);
+  return c.json({ account: publicAccount(acc), queued: true }, 202);
 });
 
 social.delete("/v1/social/accounts/:id", async (c) => {
-  if (!(await store.getSocial(c.req.param("id")))) return c.json({ error: "not found" }, 404);
+  if (!(await store.getSocial(c.req.param("id")))) throw fail(404, "not found");
   await store.removeSocial(c.req.param("id"));
   return c.json({ ok: true });
 });

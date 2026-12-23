@@ -9,6 +9,7 @@ import { isFresh, store } from "../store.js";
 import type { Category, Geo, Intent, Offer } from "../types.js";
 import { demoOffers } from "./demo.js";
 import { follow, socialOffersNear } from "../social/ingest.js";
+import { queueScan } from "../jobs/queue.js";
 import { withCommunity } from "../community.js";
 
 export function normalise(raw: RawOffer, origin: Geo, sourceAccount: string | null = null): Offer {
@@ -26,7 +27,7 @@ export function normalise(raw: RawOffer, origin: Geo, sourceAccount: string | nu
     price: raw.price,
     originalPrice: raw.original_price,
     // Sources often omit the code ("Rs 450", "£5"); assume the shopper's local currency.
-    currency: raw.currency?.trim().toUpperCase() || (raw.price != null || raw.original_price != null ? localCurrency(origin) : null),
+    currencyCode: raw.currency?.trim().toUpperCase() || (raw.price != null || raw.original_price != null ? (localCurrency(origin) ?? "LKR") : null),
     promoCode: raw.promo_code,
     conditions: raw.conditions,
     cards: [...new Set((raw.cards ?? []).map((x) => x.trim()).filter(Boolean))].slice(0, 6),
@@ -76,9 +77,14 @@ export const isExpired = (o: Offer) => {
 
 const inflight = new Map<string, Promise<Offer[]>>();
 
+/** Searches for particular words are cached beside the category's, under their own name. */
+const scanName = (category: Category, keywords?: string[]) => (keywords?.length ? `${category}?${keywords.join(",").toLowerCase()}` : category) as Category;
+
 async function refresh(geo: Geo, category: Category, radiusKm: number, keywords?: string[]): Promise<Offer[]> {
   const cell = cellKey(geo);
-  const key = `${cell}|${category}|${keywords?.join(",") ?? ""}`;
+  const name = scanName(category, keywords);
+  const key = `${cell}|${name}`;
+  // Only saves repeat work within this process; the job queue stops duplicates across them.
   const pending = inflight.get(key);
   if (pending) return pending;
 
@@ -90,10 +96,8 @@ async function refresh(geo: Geo, category: Category, radiusKm: number, keywords?
         : [];
     const offers = dedupe(raw.map((r) => normalise(r, geo))).filter((o) => !isExpired(o));
     await learnAccounts(raw, category).catch((e) => console.warn("[offers] could not follow accounts", e));
-    if (!keywords?.length) {
-      // Keep previous results if a refresh came back empty (e.g. transient error).
-      if (offers.length || !(await store.getScan(cell, category))) await store.setScan(cell, category, offers);
-    }
+    // Keep previous results if a refresh came back empty (e.g. transient error).
+    if (offers.length || !(await store.getScan(cell, name))) await store.setScan(cell, name, offers);
     return offers;
   })().finally(() => inflight.delete(key));
 
@@ -140,27 +144,39 @@ function relocate(offers: Offer[], geo: Geo): Offer[] {
   });
 }
 
+/** Without AI there is nothing slow to do: sample data (or none) is made on the spot. */
+const inline = (wait?: boolean) => wait || !config.aiEnabled;
+
 /**
- * Offers for an area + category. Serves cache instantly and refreshes in the
- * background when stale (stale-while-revalidate), so the feed is always ready.
+ * The cached search for an area, refreshed when stale. Web searching takes a while, so
+ * API requests queue it for the worker and answer with what is there (`wait: false`).
  */
-export async function offersFor(geo: Geo, category: Category, radiusKm: number): Promise<Offer[]> {
+async function webOffers(geo: Geo, category: Category, radiusKm: number, opts: { wait?: boolean; queue?: boolean; keywords?: string[] } = {}) {
   const cell = cellKey(geo);
-  const cached = await store.getScan(cell, category);
-  let web: Offer[];
-  if (cached && isFresh(cached)) web = cached.offers;
-  else if (cached) {
-    void refresh(geo, category, radiusKm).catch(() => {});
-    web = cached.offers;
-  } else web = await refresh(geo, category, radiusKm);
-  // Posts read straight from stores' Instagram / Facebook win over the same deal found on the web.
-  const merged = relocate(dedupeSimilar([...(await socialOffersNear(geo, category, radiusKm)), ...web]), geo);
-  // Shoppers' "still on?" answers: hide deals reported ended, lift confirmed ones.
-  return withCommunity(merged);
+  const name = scanName(category, opts.keywords);
+  const cached = await store.getScan(cell, name);
+  if (cached && isFresh(cached)) return { offers: cached.offers, pending: false };
+  if (inline(opts.wait)) return { offers: await refresh(geo, category, radiusKm, opts.keywords), pending: false };
+  if (opts.queue !== false) await queueScan(`${cell}|${name}`, { geo, category, radiusKm, keywords: opts.keywords });
+  return { offers: cached?.offers ?? [], pending: !cached };
 }
 
-/** Warm the cache without waiting (used by the background hunter). */
-export const refreshArea = (geo: Geo, category: Category, radiusKm: number) => refresh(geo, category, radiusKm);
+export type Found = { offers: Offer[]; pending: boolean };
+
+/** Offers for an area + category. `pending`: a first search is still running, ask again shortly. */
+export async function findOffers(geo: Geo, category: Category, radiusKm: number, opts: { wait?: boolean } = {}): Promise<Found> {
+  const web = await webOffers(geo, category, radiusKm, opts);
+  // Posts read straight from stores' Instagram / Facebook win over the same deal found on the web.
+  const merged = relocate(dedupeSimilar([...(await socialOffersNear(geo, category, radiusKm)), ...web.offers]), geo);
+  // Shoppers' "still on?" answers: hide deals reported ended, lift confirmed ones.
+  return { offers: await withCommunity(merged), pending: web.pending };
+}
+
+/** For the worker and jobs, which can wait for the search itself. */
+export const offersFor = async (geo: Geo, category: Category, radiusKm: number) => (await findOffers(geo, category, radiusKm, { wait: true })).offers;
+
+/** Search now and cache it (the worker). */
+export const refreshArea = (geo: Geo, category: Category, radiusKm: number, keywords?: string[]) => refresh(geo, category, radiusKm, keywords);
 
 export function matchesKeywords(o: Offer, keywords: string[]) {
   if (!keywords.length) return false;
@@ -180,13 +196,19 @@ export function applyIntent(offers: Offer[], intent: Intent): Offer[] {
     .map(({ o }) => o);
 }
 
-/** Fulfil an assistant request: cached category feeds + a focused live hunt for keywords. */
-export async function searchByIntent(geo: Geo, intent: Intent): Promise<Offer[]> {
+/**
+ * Fulfil an assistant request: cached category feeds + a focused hunt for the keywords.
+ * `queue: false` only reads, for the app checking back on a search it already asked for.
+ */
+export async function searchByIntent(geo: Geo, intent: Intent, opts: { wait?: boolean; queue?: boolean } = {}): Promise<Found> {
   const radius = Math.min(Math.max(intent.radiusKm, 0.5), 50);
-  const tasks: Promise<Offer[]>[] = intent.categories.map((c) => offersFor(geo, c, radius));
+  const tasks: Promise<Found>[] = intent.categories.map((c) => findOffers(geo, c, radius, opts));
   if (intent.keywords.length && config.aiEnabled) {
-    tasks.push(refresh(geo, intent.categories[0], radius, intent.keywords).then((o) => withCommunity(relocate(o, geo))));
+    tasks.push(
+      webOffers(geo, intent.categories[0]!, radius, { ...opts, keywords: intent.keywords }).then(async (r) => ({ offers: await withCommunity(relocate(r.offers, geo)), pending: r.pending })),
+    );
   }
-  const results = (await Promise.allSettled(tasks)).flatMap((r) => (r.status === "fulfilled" ? r.value : []));
-  return applyIntent(dedupe(results), { ...intent, radiusKm: radius }).slice(0, 40);
+  const results = (await Promise.allSettled(tasks)).flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+  const offers = applyIntent(dedupe(results.flatMap((r) => r.offers)), { ...intent, radiusKm: radius }).slice(0, 40);
+  return { offers, pending: results.some((r) => r.pending) };
 }

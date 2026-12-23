@@ -8,7 +8,7 @@ import { Chip } from '@/components/chips';
 import { Button } from '@/components/button';
 import { Text } from '@/components/text';
 import type { WatchKind } from '@/lib/types';
-import { useApp } from '@/store/app';
+import { watch } from '@/lib/plan';
 import { radius, useTheme } from '@/theme';
 
 const KINDS: { value: WatchKind; label: string; hint: string }[] = [
@@ -20,14 +20,14 @@ const KINDS: { value: WatchKind; label: string; hint: string }[] = [
 export default function WatchAdd() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
-  const addWatch = useApp((s) => s.addWatch);
   const [kind, setKind] = useState<WatchKind>('product');
   const [label, setLabel] = useState('');
   const hint = KINDS.find((k) => k.value === kind)!.hint;
 
   const save = () => {
     if (!label.trim()) return;
-    addWatch({ kind, label });
+    // Over the Basic limit the paywall opens on top of this sheet.
+    if (!watch({ kind, label })) return;
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     if (router.canGoBack()) router.back();
     else router.replace('/saved');

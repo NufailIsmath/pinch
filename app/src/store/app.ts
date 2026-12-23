@@ -1,4 +1,5 @@
 import { DEFAULT_AREA } from '@/lib/areas';
+import type { Plan } from '@/lib/plan';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
@@ -27,7 +28,12 @@ type State = {
   toggleCard: (name: string) => void;
   /** This phone's "still on?" answers, so the offer page shows what you said. */
   votes: Record<string, Vote>;
-  /** Signed-in account (the session token itself lives in secure storage). */
+  /** What the server says this shopper's plan allows; kept for offline use. */
+  plan: Plan | null;
+  setPlan: (plan: Plan) => void;
+  /** Stop retrying fields the server won't take on the Basic plan. */
+  dropDirty: (fields: SyncField[]) => void;
+  /** Signed-in account (the session itself lives in secure storage). */
   account: Account | null;
   /** When each synced field last changed on this phone. */
   changedAt: Partial<Record<SyncField, string>>;
@@ -88,6 +94,9 @@ export const useApp = create<State>()(
       lang: 'en',
       setLang: (lang) => set({ lang }),
       votes: {},
+      plan: null,
+      setPlan: (plan) => set({ plan }),
+      dropDirty: (fields) => set((s) => ({ dirty: s.dirty.filter((f) => !fields.includes(f)) })),
       account: null,
       changedAt: {},
       dirty: [],
@@ -126,7 +135,7 @@ export const useApp = create<State>()(
       markUsed: (o) => {
         if (get().used.some((u) => u.offerId === o.id)) return;
         const saved = o.originalPrice != null && o.price != null ? Math.max(0, o.originalPrice - o.price) : 0;
-        set((s) => ({ used: [{ offerId: o.id, title: o.title, saved, currency: o.currency, at: now() }, ...s.used], ...touch(s, 'used') }));
+        set((s) => ({ used: [{ offerId: o.id, title: o.title, saved, currencyCode: o.currencyCode, at: now() }, ...s.used], ...touch(s, 'used') }));
       },
       toggleCard: (name) =>
         set((s) => ({ cards: s.cards.includes(name) ? s.cards.filter((x) => x !== name) : [...s.cards, name].slice(-20), ...touch(s, 'prefs') })),
@@ -205,10 +214,12 @@ export const useApp = create<State>()(
     {
       name: 'pinch-app',
       storage: createJSONStorage(() => AsyncStorage),
-      version: 3,
+      version: 4,
       migrate: (old) => {
-        const state = { cards: [], votes: {}, changedAt: {}, dirty: [], remoteAt: {}, base: {}, account: null, lastSyncedAt: null, ...(old as object) } as unknown as State;
+        const state = { cards: [], votes: {}, plan: null, changedAt: {}, dirty: [], remoteAt: {}, base: {}, account: null, lastSyncedAt: null, ...(old as object) } as unknown as State;
         state.location ??= DEFAULT_AREA;
+        // Accounts from before Supabase have no session any more.
+        if (state.account && !state.account.authId) state.account = null;
         return state;
       },
     },

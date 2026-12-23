@@ -1,3 +1,4 @@
+import { fail } from "../lib/http.js";
 import { Hono } from "hono";
 import { config } from "../config.js";
 import { endedByCommunity, withCommunity } from "../community.js";
@@ -24,7 +25,7 @@ async function lookup(id: string) {
 /** Keep a copy and return the link plus ready-made text for the message. */
 share.post(`/v1/offers/:id${ID}/share`, async (c) => {
   const offer = await lookup(c.req.param("id"));
-  if (!offer) return c.json({ error: "not found" }, 404);
+  if (!offer) throw fail(404, "not found");
   await store.putShare(offer);
   const url = shareUrl(offer.id);
   const bits = [`${offer.discountText} at ${offer.storeName}`, offer.title, offer.promoCode ? `Code: ${offer.promoCode}` : null, endsLabel(offer)];

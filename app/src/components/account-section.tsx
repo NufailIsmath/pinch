@@ -1,18 +1,19 @@
 import { tr } from '@/lib/i18n';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Platform, View } from 'react-native';
+import { ActivityIndicator, Alert, Platform, TextInput, View } from 'react-native';
+import { Button } from '@/components/button';
 import { Card } from '@/components/glass';
 import { Icon } from '@/components/icon';
 import { Tap } from '@/components/pressable';
 import { Text } from '@/components/text';
-import { availableProviders, deleteAccount, signInWithApple, signInWithGoogle, signOut, SignInCancelled } from '@/lib/auth';
+import { availableProviders, deleteAccount, sendEmailCode, signInWithApple, signInWithGoogle, signOut, SignInCancelled, verifyEmailCode } from '@/lib/auth';
 import { timeAgo } from '@/lib/format';
 import type { AuthProvider } from '@/lib/types';
 import { useApp } from '@/store/app';
 import { radius, useTheme } from '@/theme';
 
-const PROVIDER_LABEL: Record<AuthProvider, string> = { apple: 'Apple', google: 'Google' };
+const PROVIDER_LABEL: Record<AuthProvider, string> = { apple: 'Apple', google: 'Google', email: 'Email' };
 
 /** Sign in so saved deals, the watchlist and preferences follow you to every phone. */
 export function AccountSection() {
@@ -77,6 +78,7 @@ function SignedOut() {
           {providers.includes('google') ? (
             <ProviderButton label={tr('Continue with Google')} busy={busy === 'google'} disabled={!!busy} onPress={() => void run('google')} />
           ) : null}
+          {providers.includes('email') ? <EmailSignIn disabled={!!busy} /> : null}
         </View>
       )}
     </View>
@@ -104,6 +106,58 @@ function ProviderButton({ label, onPress, busy, disabled }: { label: string; onP
   );
 }
 
+/** A six-digit code by email: no password to choose or forget. */
+function EmailSignIn({ disabled }: { disabled: boolean }) {
+  const t = useTheme();
+  const [step, setStep] = useState<'closed' | 'email' | 'code'>('closed');
+  const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const ready = step === 'email' ? /^\S+@\S+\.\S+$/.test(email.trim()) : code.trim().length >= 6;
+
+  const next = async () => {
+    if (!ready || busy) return;
+    setBusy(true);
+    try {
+      if (step === 'email') {
+        await sendEmailCode(email);
+        setStep('code');
+      } else {
+        await verifyEmailCode(email, code);
+      }
+    } catch (e) {
+      Alert.alert(tr('Could not sign in'), (e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (step === 'closed') return <ProviderButton label={tr('Continue with email')} busy={false} disabled={disabled} onPress={() => setStep('email')} />;
+
+  return (
+    <View style={{ gap: 10 }}>
+      {step === 'code' ? <Text variant="caption" tone="secondary">{tr('We sent a code to {email}', { email: email.trim() })}</Text> : null}
+      <View style={{ paddingHorizontal: 16, height: 50, justifyContent: 'center', borderRadius: radius.md, backgroundColor: t.fill }}>
+        <TextInput
+          key={step}
+          autoFocus
+          value={step === 'email' ? email : code}
+          onChangeText={step === 'email' ? setEmail : setCode}
+          placeholder={tr(step === 'email' ? 'Your email address' : 'Code from the email')}
+          placeholderTextColor={t.textTertiary}
+          keyboardType={step === 'email' ? 'email-address' : 'number-pad'}
+          textContentType={step === 'email' ? 'emailAddress' : 'oneTimeCode'}
+          autoCapitalize="none"
+          autoCorrect={false}
+          onSubmitEditing={() => void next()}
+          style={{ color: t.text, fontSize: 17 }}
+        />
+      </View>
+      <Button block label={tr(step === 'email' ? 'Email me a code' : 'Sign in')} disabled={!ready || busy} onPress={() => void next()} />
+    </View>
+  );
+}
+
 function SignedIn() {
   const t = useTheme();
   const account = useApp((s) => s.account)!;
@@ -111,7 +165,7 @@ function SignedIn() {
   const pending = useApp((s) => s.dirty.length > 0);
   const title = account.name || account.email || tr('Signed in');
   const initial = (account.name || account.email || '?').trim().charAt(0).toUpperCase();
-  const via = account.providers.map((p) => PROVIDER_LABEL[p]).join(` ${tr('and')} `);
+  const via = account.providers.map((p) => tr(PROVIDER_LABEL[p])).join(` ${tr('and')} `);
 
   const confirmSignOut = () =>
     Alert.alert(tr('Sign out?'), tr('Your deals stay on this phone. Sign in again to sync them.'), [
@@ -122,7 +176,10 @@ function SignedIn() {
   const confirmDelete = () =>
     Alert.alert(
       tr('Delete your account?'),
-      tr('This removes your account and everything synced with it from Pinch. Deals on this phone stay until you remove them.'),
+      [
+        tr('This removes your account and everything synced with it from Pinch. Deals on this phone stay until you remove them.'),
+        ...(useApp.getState().plan?.pro ? [tr('Your subscription is not cancelled by this. Cancel it in your store account settings.')] : []),
+      ].join('\n\n'),
       [
         { text: tr('Cancel'), style: 'cancel' },
         {

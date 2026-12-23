@@ -13,7 +13,7 @@ fi
 chmod 600 .env
 
 get() { grep -E "^$1=" .env | tail -1 | cut -d= -f2-; }
-for name in POSTGRES_PASSWORD AUTH_SECRET TOKEN_SECRET ADMIN_TOKEN; do
+for name in POSTGRES_PASSWORD TOKEN_SECRET ADMIN_TOKEN; do
   if [ -z "$(get $name)" ]; then
     value=$(openssl rand -hex 32)
     if grep -qE "^$name=" .env; then sed -i "s|^$name=.*|$name=$value|" .env; else echo "$name=$value" >> .env; fi

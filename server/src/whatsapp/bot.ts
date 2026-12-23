@@ -1,7 +1,8 @@
-import { parseIntent } from "../ai/intent.js";
+import { heuristicIntent, parseIntent } from "../ai/intent.js";
 import { watchMatches } from "../jobs/hunter.js";
 import { localCurrency } from "../lib/currency.js";
 import { scriptOf, withEnglish, type Lang } from "../lib/lang.js";
+import { takeSearch } from "../billing/plan.js";
 import { newId } from "../lib/id.js";
 import { rateLimiter } from "../lib/net.js";
 import { cardKey, usesCard } from "../lib/cards.js";
@@ -37,7 +38,7 @@ export function countryOfNumber(phone: string): Pick<Geo, "countryCode" | "timez
 }
 
 /** 40 messages an hour per chat: searches can cost AI calls. */
-const limit = rateLimiter(40, 3_600_000);
+const limit = rateLimiter("whatsapp", 40, 3_600_000);
 
 function line(o: Offer, i: number, mine: string[], m: (typeof MESSAGES)["en"]) {
   const card = o.cards?.length ? (usesCard(o, mine) ? m.yourCard : m.card)(o.cards.join(" / ")) : null;
@@ -54,8 +55,10 @@ async function sendOffers(to: string, m: (typeof MESSAGES)["en"], intro: string,
 
 async function search(to: string, d: Device, text: string, lang: Lang) {
   const m = MESSAGES[lang];
-  const intent = await parseIntent(withEnglish(text), d.radiusKm, localCurrency(d.location!));
-  const offers = await searchByIntent(d.location!, intent);
+  // The same daily allowance of AI searches as the app; after it, plain keyword search.
+  const ai = await takeSearch(d.id);
+  const intent = ai ? await parseIntent(withEnglish(text), d.radiusKm, localCurrency(d.location!)) : heuristicIntent(withEnglish(text), d.radiusKm);
+  const { offers } = await searchByIntent(d.location!, intent, { wait: true });
   if (!offers.length) return void (await sendText(to, m.nothingNearby));
   // The AI's one-line reply is in the language they wrote; the offline fallback's is English.
   await sendOffers(to, m, lang === "en" || scriptOf(intent.reply) === lang ? intent.reply : m.searching, offers, d.whatsapp?.cards);
@@ -73,7 +76,7 @@ const watchItem = (label: string): WatchItem => {
 
 export async function handle(msg: Inbound): Promise<void> {
   const to = msg.from;
-  if (!/^\d{6,20}$/.test(to) || !limit(to)) return;
+  if (!/^\d{6,20}$/.test(to) || !(await limit(to))) return;
   const id = `${WA_PREFIX}${to}`;
   const text = msg.text?.body?.trim().slice(0, 500) ?? "";
   const lower = text.toLowerCase();

@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { drainJobs } from "../src/jobs/worker.js";
 import { api } from "../src/routes.js";
 import { store } from "../src/store.js";
 
@@ -40,7 +41,7 @@ describe("api (demo mode)", () => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify([{ kind: "product", label: "pizza" }]),
     });
-    await new Promise((r) => setTimeout(r, 50));
+    await drainJobs();
     const alerts = await (await api.request("/v1/devices/dev-1/alerts")).json();
     expect(alerts.length).toBeGreaterThan(0);
     expect(alerts[0].title).toMatch(/at /);

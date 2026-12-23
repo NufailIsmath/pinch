@@ -12,7 +12,7 @@ const pgUrl = process.env.TEST_DATABASE_URL;
 
 const offer = (id: string, extra: Partial<Offer> = {}): Offer => ({
   id, title: `Deal ${id}`, description: null, storeName: "Shop", storeAddress: null, category: "restaurants",
-  discountText: "20% OFF", discountPercent: 20, price: null, originalPrice: null, currency: null, promoCode: null,
+  discountText: "20% OFF", discountPercent: 20, price: null, originalPrice: null, currencyCode: null, promoCode: null,
   conditions: null, validUntil: null, sourceUrl: "https://example.com", sourceType: "website", imageUrl: null,
   sourceAccount: null, hours: null, lat: 6.9271, lng: 79.8612, distanceKm: null, tags: [], foundAt: new Date().toISOString(), score: 1,
   ...extra,
@@ -171,16 +171,15 @@ describe.each(backends)("%s store", (_name, make) => {
   });
 
   it("keeps users, their synced data and sessions", async () => {
-    const u = await repo.createUser({ provider: "apple", sub: "apple-1", email: "a@privaterelay.appleid.com", name: null });
-    expect(u).toMatchObject({ appleSub: "apple-1", googleSub: null, watchlist: [], saved: [], used: [], prefs: null, changedAt: {} });
-    expect((await repo.findUser("apple", "apple-1"))?.id).toBe(u.id);
-    expect(await repo.findUser("google", "apple-1")).toBeUndefined();
+    const u = await repo.createUser({ authId: "sb-1", providers: ["apple"], email: "a@privaterelay.appleid.com", name: null });
+    expect((await repo.createUser({ authId: "sb-1", providers: ["email"], email: null, name: null })).id).toBe(u.id);
+    expect((await repo.findByAuthId("sb-1"))?.id).toBe(u.id);
+    const p = await repo.updateProfile(u.id, { name: "Nimal", email: "other@example.com", providers: ["apple", "google"] });
+    expect(p).toMatchObject({ name: "Nimal", email: "a@privaterelay.appleid.com", providers: ["apple", "google"] });
 
-    // Fills blanks, never overwrites.
-    await repo.updateProfile(u.id, { name: "Nimal", email: "other@example.com", googleSub: "g-1" });
-    const p = await repo.getUser(u.id);
-    expect(p).toMatchObject({ name: "Nimal", email: "a@privaterelay.appleid.com", googleSub: "g-1" });
-    expect((await repo.findUser("google", "g-1"))?.id).toBe(u.id);
+    await repo.setPro("sb-1", "2027-01-01T00:00:00.000Z", 200);
+    await repo.setPro("sb-1", null, 100); // an older event arriving late changes nothing
+    expect((await repo.getUser(u.id))?.proUntil).toBe("2027-01-01T00:00:00.000Z");
 
     const at = "2026-12-01T10:00:00.000Z";
     await repo.setUserData(u.id, { watchlist: [{ id: "w", kind: "store", label: "Keells" }], changedAt: { watchlist: at } });
@@ -197,22 +196,44 @@ describe.each(backends)("%s store", (_name, make) => {
     await repo.addEvent({ ...e, day: "2026-11-01" });
     expect(await repo.storeEvents("keells", "2026-12-01")).toEqual([{ offerId: "o1", title: "Rice", kind: "view", day: "2026-12-20", n: 2 }]);
 
-    await repo.createSession("hash-1", u.id, new Date(Date.now() + 60_000));
-    await repo.createSession("hash-old", u.id, new Date(Date.now() - 1000));
-    expect((await repo.sessionUser("hash-1"))?.id).toBe(u.id);
-    expect(await repo.sessionUser("hash-old")).toBeUndefined();
-    expect(await repo.sessionUser("nope")).toBeUndefined();
-
     await repo.upsertDevice("d-user", { userId: u.id });
     expect((await repo.devicesForUser(u.id)).map((x) => x.id)).toEqual(["d-user"]);
 
-    await repo.deleteSession("hash-1");
-    expect(await repo.sessionUser("hash-1")).toBeUndefined();
-
-    await repo.createSession("hash-2", u.id, new Date(Date.now() + 60_000));
+    expect(await repo.isDeleted("sb-1")).toBe(false);
     await repo.deleteUser(u.id);
     expect(await repo.getUser(u.id)).toBeUndefined();
-    expect(await repo.sessionUser("hash-2")).toBeUndefined();
+    expect(await repo.isDeleted("sb-1")).toBe(true);
     expect((await repo.getDevice("d-user"))?.userId).toBeNull(); // the phone stays, unlinked
+  });
+
+  it("shares counters and short-lived values between requests", async () => {
+    expect(await repo.count("k", 60_000)).toBe(1);
+    expect(await repo.count("k", 60_000, 2)).toBe(3);
+    expect(await repo.count("k", 60_000, 0)).toBe(3);
+    expect(await repo.count("gone", -1)).toBe(1);
+    expect(await repo.count("gone", 60_000)).toBe(1); // the first window had ended
+
+    await repo.putTemp("t", { a: 1 }, 60_000);
+    expect(await repo.takeTemp("t")).toEqual({ a: 1 });
+    expect(await repo.takeTemp("t")).toBeUndefined();
+    await repo.putTemp("old", 1, -1);
+    expect(await repo.takeTemp("old")).toBeUndefined();
+  });
+
+  it("queues jobs once, one at a time per group, and re-runs one changed while running", async () => {
+    await repo.enqueue({ key: "a", kind: "device", payload: { n: 1 }, group: "g" });
+    await repo.enqueue({ key: "a", kind: "device", payload: { n: 2 }, group: "g" });
+    await repo.enqueue({ key: "b", kind: "device", payload: {}, group: "g" });
+    await repo.enqueue({ key: "later", kind: "poll", payload: {}, runAt: Date.now() + 60_000 });
+    const a = await repo.claimJob();
+    expect(a).toMatchObject({ key: "a", payload: { n: 2 } });
+    expect(await repo.claimJob()).toBeUndefined(); // b waits for its group, "later" for its time
+    await repo.enqueue({ key: "a", kind: "device", payload: { n: 3 }, group: "g" });
+    await repo.finishJob("a", true);
+    expect(await repo.claimJob()).toMatchObject({ key: "a", payload: { n: 3 } });
+    await repo.finishJob("a", true);
+    expect((await repo.claimJob())?.key).toBe("b");
+    await repo.finishJob("b", true);
+    expect(await repo.claimJob()).toBeUndefined();
   });
 });
