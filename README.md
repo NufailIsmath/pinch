@@ -108,7 +108,7 @@ People can use Pinch without installing anything, by messaging your WhatsApp bus
 - *watch Keells*, *unwatch Keells*, *list*: a watchlist with alerts.
 - *stop*: deletes their location and watchlist.
 
-Alerts inside 24 hours of the person's last message are ordinary messages. After that WhatsApp only allows an approved template, so without `WHATSAPP_ALERT_TEMPLATE` nothing is sent. Voice notes and photos aren't read yet, replies are in English, and typed Sinhala or Tamil is only understood with an AI key. The country (for currency) comes from the dialling code. Each chat can send 40 messages an hour.
+Alerts inside 24 hours of the person's last message are ordinary messages. After that WhatsApp only allows an approved template, so without `WHATSAPP_ALERT_TEMPLATE` nothing is sent. Voice notes and photos aren't read yet, The country (for currency) comes from the dialling code. Each chat can send 40 messages an hour.
 
 Setup, in [Meta for Developers](https://developers.facebook.com/):
 
@@ -120,6 +120,10 @@ Setup, in [Meta for Developers](https://developers.facebook.com/):
 ## Bank and card offers
 
 Many deals need a particular bank's card. Pinch records which (from web search, shops' posts, or demo data), and shoppers pick their banks in Settings or by sending *card HNB* on WhatsApp. Deals for a card they hold are labelled "With your HNB card" and listed first; others say which card is needed. Only the bank name is stored, never card numbers. The bank choices are preset for Sri Lanka and India; elsewhere they are Visa, Mastercard and American Express.
+
+## Sinhala and Tamil
+
+Share cards show both scripts. On WhatsApp, writing in Sinhala or Tamil (or sending *සිංහල*, *தமிழ்*, *english*) switches the replies; commands such as *watch* stay in English, and deal titles stay as the shop wrote them. Common search words are understood even without an AI key. Voice search language is chosen in Settings, and works only where the phone's recogniser supports it. The app's own screens are still English. Have native readers check the translations in `server/src/whatsapp/messages.ts`.
 
 ## Trust and store requirements
 

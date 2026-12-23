@@ -1,6 +1,11 @@
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import * as Haptics from 'expo-haptics';
 import { useCallback, useRef, useState } from 'react';
+import { Platform } from 'react-native';
+import { useApp } from '@/store/app';
+
+// Apple's recogniser knows Tamil as ta-IN; which languages work depends on the phone.
+const LOCALES = { en: 'en-US', si: 'si-LK', ta: Platform.OS === 'ios' ? 'ta-IN' : 'ta-LK' } as const;
 
 /** Push-to-talk speech recognition with live transcript. */
 export function useVoice(onFinal: (text: string) => void) {
@@ -32,7 +37,8 @@ export function useVoice(onFinal: (text: string) => void) {
   });
   useSpeechRecognitionEvent('error', (e) => {
     setListening(false);
-    if (e.error !== 'aborted' && e.error !== 'no-speech') setError(e.message || 'Voice is unavailable right now');
+    if (e.error === 'language-not-supported') setError("This phone can't recognise that language. Type instead, or change it in Settings.");
+    else if (e.error !== 'aborted' && e.error !== 'no-speech') setError(e.message || 'Voice is unavailable right now');
   });
 
   const start = useCallback(async () => {
@@ -47,7 +53,7 @@ export function useVoice(onFinal: (text: string) => void) {
       }
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       ExpoSpeechRecognitionModule.start({
-        lang: 'en-US',
+        lang: LOCALES[useApp.getState().voiceLang],
         interimResults: true,
         continuous: false,
         addsPunctuation: true,

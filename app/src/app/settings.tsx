@@ -15,7 +15,7 @@ const RADII = ['1', '2', '5', '10', '20'] as const;
 
 export default function Settings() {
   const t = useTheme();
-  const { radiusKm, setRadius, interests, toggleInterest, expiryReminders, setExpiryReminders, location, cards, toggleCard } = useApp();
+  const { radiusKm, setRadius, interests, toggleInterest, expiryReminders, setExpiryReminders, location, cards, toggleCard, voiceLang, setVoiceLang } = useApp();
   return (
     <ScrollView style={{ backgroundColor: Platform.OS === 'ios' ? 'transparent' : t.background }} contentContainerStyle={{ paddingVertical: 28, gap: 28 }}>
       <Text variant="title" style={{ paddingHorizontal: 20 }}>Preferences</Text>
@@ -52,6 +52,18 @@ export default function Settings() {
             <Chip key={c} label={c} active={cards.includes(c)} onPress={() => toggleCard(c)} />
           ))}
         </View>
+      </View>
+
+      <View style={{ gap: 10 }}>
+        <View style={{ paddingHorizontal: 20 }}>
+          <Text variant="headline">Voice search language</Text>
+          <Text variant="caption" tone="tertiary">Sinhala and Tamil depend on what your phone can recognise</Text>
+        </View>
+        <Segmented
+          value={voiceLang}
+          onChange={setVoiceLang}
+          options={[{ value: 'en', label: 'English' }, { value: 'si', label: 'සිංහල' }, { value: 'ta', label: 'தமிழ்' }]}
+        />
       </View>
 
       <View style={{ paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', gap: 12 }}>

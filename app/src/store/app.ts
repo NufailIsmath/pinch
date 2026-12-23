@@ -18,6 +18,9 @@ type State = {
   recentQueries: string[];
   used: Used[];
   expiryReminders: boolean;
+  /** Language spoken to voice search. A phone setting, not synced. */
+  voiceLang: 'en' | 'si' | 'ta';
+  setVoiceLang: (v: 'en' | 'si' | 'ta') => void;
   /** Banks whose cards the shopper holds. */
   cards: string[];
   toggleCard: (name: string) => void;
@@ -81,6 +84,8 @@ export const useApp = create<State>()(
       used: [],
       expiryReminders: true,
       cards: [],
+      voiceLang: 'en',
+      setVoiceLang: (voiceLang) => set({ voiceLang }),
       votes: {},
       account: null,
       changedAt: {},
