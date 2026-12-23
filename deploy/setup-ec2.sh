@@ -15,6 +15,10 @@ if ! swapon --show | grep -q .; then
   echo '/swapfile none swap sw 0 0' >> /etc/fstab
 fi
 
+# Nightly database backup. Set BACKUP_S3 in deploy/.env to copy it off the machine.
+here=$(cd "$(dirname "$0")" && pwd)
+echo "15 2 * * * root $here/backup.sh >> /var/log/pinch-backup.log 2>&1" > /etc/cron.d/pinch-backup
+
 # SSH keys only.
 printf 'PasswordAuthentication no\nPermitRootLogin no\n' > /etc/ssh/sshd_config.d/00-pinch.conf
 systemctl reload ssh

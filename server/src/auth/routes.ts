@@ -1,6 +1,8 @@
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { config } from "../config.js";
+import { seal, unseal } from "../social/secrets.js";
+import { appleRefreshToken, revokeApple } from "./apple.js";
 import { checkDevice } from "../jobs/hunter.js";
 import { store } from "../store.js";
 import {
@@ -74,6 +76,8 @@ const SignInBody = z.object({
   nonce: z.string().max(200).nullable().optional(),
   /** Apple only shares the name on the very first sign-in, with the app, not in the token. */
   name: z.string().trim().max(120).nullable().optional(),
+  /** Apple's one-time code, used to get a token that account deletion can revoke. */
+  authorizationCode: z.string().max(2000).nullable().optional(),
 });
 
 auth.post("/v1/auth/:provider{apple|google}", async (c) => {
@@ -108,6 +112,11 @@ auth.post("/v1/auth/:provider{apple|google}", async (c) => {
   }
   if (!user) return c.json({ error: "could not sign in" }, 500);
 
+  if (provider === "apple" && body.data.authorizationCode) {
+    const refresh = await appleRefreshToken(body.data.authorizationCode);
+    if (refresh) user = (await store.updateProfile(user.id, { appleRefresh: seal(refresh) })) ?? user;
+  }
+
   const token = newSessionToken();
   await store.createSession(hashToken(token), user.id, new Date(Date.now() + config.auth.sessionDays * 86_400_000));
   return c.json({ token, user: publicUser(user), isNew });
@@ -139,7 +148,10 @@ auth.get("/v1/me", (c) => c.json(publicUser(userOf(c))));
  * (Required by the App Store for apps with sign-in.)
  */
 auth.delete("/v1/me", async (c) => {
-  await store.deleteUser(userOf(c).id);
+  const u = userOf(c);
+  // Best effort: a problem at Apple must not stop someone deleting their account.
+  if (u.appleRefresh) await Promise.resolve().then(() => revokeApple(unseal(u.appleRefresh!))).catch((e) => console.warn("[apple]", (e as Error).message));
+  await store.deleteUser(u.id);
   return c.json({ ok: true });
 });
 

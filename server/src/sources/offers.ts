@@ -28,6 +28,7 @@ export function normalise(raw: RawOffer, origin: Geo, sourceAccount: string | nu
     currency: raw.currency?.trim().toUpperCase() || (raw.price != null || raw.original_price != null ? localCurrency(origin) : null),
     promoCode: raw.promo_code,
     conditions: raw.conditions,
+    cards: [...new Set((raw.cards ?? []).map((x) => x.trim()).filter(Boolean))].slice(0, 6),
     validUntil: raw.valid_until,
     sourceUrl: raw.source_url,
     sourceType: raw.source_type,

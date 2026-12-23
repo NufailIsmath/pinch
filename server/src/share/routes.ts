@@ -17,7 +17,8 @@ const ID = "{[A-Za-z0-9_-]{6,64}}";
 export const shareUrl = (id: string) => `${config.publicUrl}/o/${id}`;
 
 async function lookup(id: string) {
-  return (await store.findOffer(id)) ?? (await store.getShare(id));
+  const offer = (await store.findOffer(id)) ?? (await store.getShare(id));
+  return offer && !(await store.hiddenOffers([id])).has(id) ? offer : undefined;
 }
 
 /** Keep a copy and return the link plus ready-made text for the message. */
@@ -82,6 +83,7 @@ share.get(`/o/:id${ID}`, async (c) => {
 <h1>${esc(offer.title)}</h1>
 <p>${esc(offer.storeName)}${offer.storeAddress ? ` · ${esc(offer.storeAddress)}` : ""}</p>
 ${ended ? `<p class="ended">Shoppers say this deal has ended.</p>` : ends ? `<p>${esc(ends)}${price ? ` · ${esc(price.now)}` : ""}</p>` : ""}
+${offer.cards?.length ? `<p><b>Only with ${esc(offer.cards.join(" / "))} cards.</b></p>` : ""}
 ${offer.promoCode ? `<div class="code">${esc(offer.promoCode)}</div>` : ""}
 <div class="row">
   <a class="btn" href="pinch://offer/${esc(offer.id)}">Open in Pinch</a>

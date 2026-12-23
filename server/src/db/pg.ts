@@ -4,8 +4,8 @@ import { fileURLToPath } from "node:url";
 import postgres, { type Sql, type TransactionSql } from "postgres";
 
 type Q = Sql | TransactionSql;
-import type { AuthProvider, Category, Community, Vote, Device, Geo, Offer, SocialAccount, User, UserData } from "../types.js";
-import { isExpiredOffer, type NewUser, type Repo, type ScanEntry } from "./repo.js";
+import type { AuthProvider, Category, Community, Report, ReportReason, Vote, Device, Geo, Offer, SocialAccount, User, UserData } from "../types.js";
+import { isExpiredOffer, type NewUser, type Repo, type ScanEntry, REPORTS_TO_HIDE } from "./repo.js";
 
 const MIGRATIONS = join(dirname(fileURLToPath(import.meta.url)), "migrations");
 
@@ -38,6 +38,7 @@ type UserRow = {
   prefs: User["prefs"];
   changed_at: User["changedAt"];
   created_at: Date;
+  apple_refresh: string | null;
 };
 
 const toDevice = (r: DeviceRow): Device => ({
@@ -57,6 +58,7 @@ const toDevice = (r: DeviceRow): Device => ({
 const toUser = (r: UserRow): User => ({
   id: r.id,
   appleSub: r.apple_sub,
+  appleRefresh: r.apple_refresh,
   googleSub: r.google_sub,
   email: r.email,
   name: r.name,
@@ -291,6 +293,46 @@ export class PgRepo implements Repo {
     return out;
   }
 
+  // Reports
+
+  async report(offerId: string, voter: string, reason: ReportReason, note: string | null, net: string | null = null) {
+    await this.sql`
+      insert into offer_reports (offer_id, voter, reason, note, net) values (${offerId}, ${voter}, ${reason}, ${note}, ${net})
+      on conflict (offer_id, voter) do update set reason = excluded.reason, note = excluded.note, net = excluded.net, created_at = now()`;
+  }
+
+  async reports(): Promise<Report[]> {
+    const rows = await this.sql<{ offer_id: string; reasons: ReportReason[]; reporters: number; notes: string[] | null; last_at: Date; hidden: boolean }[]>`
+      select r.offer_id,
+        array_agg(distinct r.reason order by r.reason) as reasons,
+        count(distinct case when r.voter like 'user:%' or r.net is null then r.voter else 'net:' || r.net end)::int as reporters,
+        array_remove(array_agg(r.note), null) as notes,
+        max(r.created_at) as last_at,
+        coalesce(m.hidden, count(distinct case when r.voter like 'user:%' or r.net is null then r.voter else 'net:' || r.net end) >= ${REPORTS_TO_HIDE}) as hidden
+      from offer_reports r left join offer_moderation m using (offer_id)
+      group by r.offer_id, m.hidden
+      order by last_at desc limit 200`;
+    return rows.map((r) => ({ offerId: r.offer_id, reasons: r.reasons, reporters: r.reporters, notes: r.notes ?? [], lastAt: r.last_at.toISOString(), hidden: r.hidden }));
+  }
+
+  async moderate(offerId: string, hidden: boolean) {
+    await this.sql`
+      insert into offer_moderation (offer_id, hidden) values (${offerId}, ${hidden})
+      on conflict (offer_id) do update set hidden = excluded.hidden, decided_at = now()`;
+  }
+
+  async hiddenOffers(offerIds: string[]) {
+    if (!offerIds.length) return new Set<string>();
+    const ids = [...new Set(offerIds)];
+    const rows = await this.sql<{ offer_id: string }[]>`
+      select ids.offer_id from unnest(${ids}::text[]) as ids(offer_id)
+      left join offer_moderation m using (offer_id)
+      where coalesce(m.hidden, (
+        select count(distinct case when r.voter like 'user:%' or r.net is null then r.voter else 'net:' || r.net end)
+        from offer_reports r where r.offer_id = ids.offer_id) >= ${REPORTS_TO_HIDE})`;
+    return new Set(rows.map((r) => r.offer_id));
+  }
+
   // Shares
 
   async putShare(offer: Offer) {
@@ -327,13 +369,14 @@ export class PgRepo implements Repo {
     return toUser(r);
   }
 
-  async updateProfile(id: string, patch: Partial<Pick<User, "appleSub" | "googleSub" | "email" | "name">>) {
+  async updateProfile(id: string, patch: Partial<Pick<User, "appleSub" | "googleSub" | "email" | "name">> & { appleRefresh?: string | null }) {
     const [r] = await this.sql<UserRow[]>`
       update users set
         apple_sub = coalesce(apple_sub, ${patch.appleSub ?? null}),
         google_sub = coalesce(google_sub, ${patch.googleSub ?? null}),
         email = coalesce(email, ${patch.email ?? null}),
-        name = coalesce(name, ${patch.name ?? null})
+        name = coalesce(name, ${patch.name ?? null}),
+        apple_refresh = coalesce(${patch.appleRefresh ?? null}, apple_refresh)
       where id = ${id} returning *`;
     return r && toUser(r);
   }

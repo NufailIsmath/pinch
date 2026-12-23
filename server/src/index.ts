@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { logger } from "hono/logger";
 import { config } from "./config.js";
+import { pages } from "./pages.js";
 import { startHunter } from "./jobs/hunter.js";
 import { auth } from "./auth/routes.js";
 import { api } from "./routes.js";
@@ -20,6 +21,7 @@ app.route("/", auth);
 app.route("/", social);
 app.route("/", share);
 app.route("/", whatsapp);
+app.route("/", pages);
 
 await store.init();
 console.log(`[db] ${store.kind === "postgres" ? "Postgres" : `local file in ${config.dataDir}`}`);

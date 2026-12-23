@@ -2,8 +2,8 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { distanceKm } from "../lib/geo.js";
-import { countsAs } from "./repo.js";
-import type { AuthProvider, Category, Community, Vote, Device, Geo, Offer, SocialAccount, User, UserData } from "../types.js";
+import { countsAs, REPORTS_TO_HIDE } from "./repo.js";
+import type { AuthProvider, Category, Community, Report, ReportReason, Vote, Device, Geo, Offer, SocialAccount, User, UserData } from "../types.js";
 import { emptyUserData, isExpiredOffer, newDevice, type NewUser, type Repo, type ScanEntry } from "./repo.js";
 
 type Data = {
@@ -16,6 +16,8 @@ type Data = {
   /** offerId -> voter -> answer */
   votes: Record<string, Record<string, { vote: Vote; at: string; net?: string | null }>>;
   shares: Record<string, { offer: Offer; at: string }>;
+  reports: Record<string, Record<string, { reason: ReportReason; note: string | null; net: string | null; at: string }>>;
+  moderation: Record<string, boolean>;
 };
 
 const clone = <T>(v: T): T => structuredClone(v);
@@ -23,7 +25,7 @@ const clone = <T>(v: T): T => structuredClone(v);
 /** A JSON file on disk. Fine for one server and for trying Pinch out; use Postgres beyond that. */
 export class MemoryRepo implements Repo {
   readonly kind = "memory" as const;
-  private data: Data = { devices: {}, offerCache: {}, social: {}, users: {}, sessions: {}, votes: {}, shares: {} };
+  private data: Data = { devices: {}, offerCache: {}, social: {}, users: {}, sessions: {}, votes: {}, shares: {}, reports: {}, moderation: {} };
   private file: string | null;
   private timer: NodeJS.Timeout | null = null;
 
@@ -190,6 +192,46 @@ export class MemoryRepo implements Repo {
     return out;
   }
 
+  // Reports
+
+  async report(offerId: string, voter: string, reason: ReportReason, note: string | null, net: string | null = null) {
+    (this.data.reports[offerId] ??= {})[voter] = { reason, note, net, at: new Date().toISOString() };
+    this.persist();
+  }
+
+  private reporters(offerId: string) {
+    return new Set(Object.entries(this.data.reports[offerId] ?? {}).map(([voter, r]) => countsAs(voter, r.net))).size;
+  }
+
+  private isHidden(offerId: string) {
+    return this.data.moderation[offerId] ?? this.reporters(offerId) >= REPORTS_TO_HIDE;
+  }
+
+  async reports(): Promise<Report[]> {
+    return Object.entries(this.data.reports)
+      .map(([offerId, byVoter]) => {
+        const all = Object.values(byVoter);
+        return {
+          offerId,
+          reasons: [...new Set(all.map((r) => r.reason))].sort(),
+          reporters: this.reporters(offerId),
+          notes: all.flatMap((r) => (r.note ? [r.note] : [])),
+          lastAt: all.map((r) => r.at).sort().at(-1)!,
+          hidden: this.isHidden(offerId),
+        };
+      })
+      .sort((a, b) => b.lastAt.localeCompare(a.lastAt));
+  }
+
+  async moderate(offerId: string, hidden: boolean) {
+    this.data.moderation[offerId] = hidden;
+    this.persist();
+  }
+
+  async hiddenOffers(offerIds: string[]) {
+    return new Set(offerIds.filter((id) => this.isHidden(id)));
+  }
+
   // Shares
 
   async putShare(offer: Offer) {
@@ -230,10 +272,11 @@ export class MemoryRepo implements Repo {
     return clone(user);
   }
 
-  async updateProfile(id: string, patch: Partial<Pick<User, "appleSub" | "googleSub" | "email" | "name">>) {
+  async updateProfile(id: string, patch: Partial<Pick<User, "appleSub" | "googleSub" | "email" | "name">> & { appleRefresh?: string | null }) {
     const u = this.data.users[id];
     if (!u) return undefined;
     for (const k of ["appleSub", "googleSub", "email", "name"] as const) if (patch[k] && !u[k]) u[k] = patch[k]!;
+    if (patch.appleRefresh) u.appleRefresh = patch.appleRefresh;
     this.persist();
     return clone(u);
   }

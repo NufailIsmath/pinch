@@ -22,6 +22,8 @@ export const RawOfferSchema = z.object({
   currency: z.string().nullable(),
   promo_code: z.string().nullable(),
   conditions: z.string().nullable(),
+  /** Banks / cards a deal is limited to. */
+  cards: z.array(z.string()).nullable().optional(),
   valid_until: z.string().nullable(),
   source_url: z.string(),
   source_type: SourceTypeSchema,
@@ -57,7 +59,7 @@ const REPORT_TOOL: Anthropic.Beta.Messages.BetaTool = {
           additionalProperties: false,
           required: [
             "title", "description", "store_name", "store_address", "category", "discount_text",
-            "discount_percent", "price", "original_price", "currency", "promo_code", "conditions",
+            "discount_percent", "price", "original_price", "currency", "promo_code", "conditions", "cards",
             "valid_until", "source_url", "source_type", "image_url", "latitude", "longitude", "tags",
             "instagram_username", "facebook_page", "opening_hours",
           ],
@@ -73,7 +75,8 @@ const REPORT_TOOL: Anthropic.Beta.Messages.BetaTool = {
             original_price: nullable("number", "Price before discount"),
             currency: nullable("string", "ISO 4217 code"),
             promo_code: nullable("string", "Code to enter at checkout, if any"),
-            conditions: nullable("string", "Key terms: min spend, card-only, days of week…"),
+            conditions: nullable("string", "Key terms: min spend, days of week…"),
+            cards: { type: "array", items: { type: "string" }, description: "Banks or card brands the deal is limited to, e.g. 'Commercial Bank', 'HNB'. Empty if anyone can use it" },
             valid_until: nullable("string", "Expiry date as YYYY-MM-DD"),
             source_url: { type: "string", description: "Exact page or social post where the offer was found" },
             source_type: { type: "string", enum: [...SOURCE_TYPES] },
@@ -109,7 +112,7 @@ const SYSTEM = `${HUNTER_BRIEF}
 const GEMINI_SYSTEM = `${HUNTER_BRIEF}
 5. Use Google Search for every claim. Answer with JSON only: {"offers": [...]}, up to 12 offers, best first. Each offer has the fields
 title, description, store_name, store_address, category (one of ${CATEGORIES.join(", ")}), discount_text, discount_percent, price, original_price,
-currency (ISO 4217), promo_code, conditions, valid_until (YYYY-MM-DD), source_url, source_type (one of ${SOURCE_TYPES.join(", ")}), image_url,
+currency (ISO 4217), promo_code, conditions, cards (banks or card brands the deal is limited to; empty if anyone can use it), valid_until (YYYY-MM-DD), source_url, source_type (one of ${SOURCE_TYPES.join(", ")}), image_url,
 latitude, longitude, tags (array of strings), instagram_username, facebook_page,
 opening_hours (7 strings, Monday first, "HH:MM-HH:MM" in 24h or "closed"; null if no source lists them). Use null for anything unknown.`;
 

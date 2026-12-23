@@ -14,11 +14,13 @@ import { OfferArt } from '@/components/offer-art';
 import { DealBadge } from '@/components/offer-card';
 import { Tap } from '@/components/pressable';
 import { SaveButton } from '@/components/save-button';
+import { ReportDeal } from '@/components/report-deal';
 import { StillOn, sendVote } from '@/components/still-on';
 import { StoreMap } from '@/components/store-map';
 import { EmptyState } from '@/components/states';
 import { Text } from '@/components/text';
 import { api } from '@/lib/api';
+import { usesCard } from '@/lib/cards';
 import { endedByCommunity } from '@/lib/community';
 import { daysLeft, distance, expiryLabel, money } from '@/lib/format';
 import { openStatus, weekRows } from '@/lib/hours';
@@ -103,6 +105,7 @@ export default function OfferDetail() {
   const [offer, setOffer] = useState<Offer | undefined>(() => cachedOffer(id) ?? savedOffer);
   const [failed, setFailed] = useState(false);
   const [copied, setCopied] = useState(false);
+  const myCards = useApp((s) => s.cards);
   const markUsed = useApp((s) => s.markUsed);
   const used = useApp((s) => s.used.some((u) => u.offerId === id));
   const addWatch = useApp((s) => s.addWatch);
@@ -224,6 +227,9 @@ export default function OfferDetail() {
 
         <View style={{ paddingHorizontal: 20 }}>
           {exp ? <InfoRow icon={{ sf: 'clock', md: 'schedule' }} label="Valid" value={exp} accent={urgent} /> : null}
+          {offer.cards?.length ? (
+            <InfoRow icon={{ sf: 'creditcard', md: 'credit_card' }} label={usesCard(offer, myCards) ? 'With your card' : 'Card needed'} value={offer.cards.join(' / ')} accent={usesCard(offer, myCards)} />
+          ) : null}
           {offer.hours ? <HoursRow hours={offer.hours} /> : null}
           {offer.distanceKm != null && (offer.lat == null || offer.lng == null) ? (
             <InfoRow icon={{ sf: 'location', md: 'near_me' }} label={offer.storeAddress ?? 'Distance'} value={distance(offer.distanceKm) ?? undefined} onPress={() => openMaps(offer)} />
@@ -250,6 +256,9 @@ export default function OfferDetail() {
           <InfoRow icon={{ sf: 'paperplane', md: 'send' }} label="Send on WhatsApp" onPress={() => void sendOnWhatsApp()} last />
           {offer.conditions ? <Text variant="caption" tone="tertiary" style={{ marginTop: 16, lineHeight: 18 }}>{offer.conditions}</Text> : null}
           <Text variant="caption" tone="tertiary" style={{ marginTop: 8 }}>Found automatically. Check the terms with the store.</Text>
+          <View style={{ marginTop: 14 }}>
+            <ReportDeal offerId={offer.id} />
+          </View>
         </View>
       </ScrollView>
 

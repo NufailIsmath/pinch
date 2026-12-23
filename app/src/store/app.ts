@@ -18,6 +18,9 @@ type State = {
   recentQueries: string[];
   used: Used[];
   expiryReminders: boolean;
+  /** Banks whose cards the shopper holds. */
+  cards: string[];
+  toggleCard: (name: string) => void;
   /** This phone's "still on?" answers, so the offer page shows what you said. */
   votes: Record<string, Vote>;
   /** Signed-in account (the session token itself lives in secure storage). */
@@ -77,6 +80,7 @@ export const useApp = create<State>()(
       recentQueries: [],
       used: [],
       expiryReminders: true,
+      cards: [],
       votes: {},
       account: null,
       changedAt: {},
@@ -118,6 +122,8 @@ export const useApp = create<State>()(
         const saved = o.originalPrice != null && o.price != null ? Math.max(0, o.originalPrice - o.price) : 0;
         set((s) => ({ used: [{ offerId: o.id, title: o.title, saved, currency: o.currency, at: now() }, ...s.used], ...touch(s, 'used') }));
       },
+      toggleCard: (name) =>
+        set((s) => ({ cards: s.cards.includes(name) ? s.cards.filter((x) => x !== name) : [...s.cards, name].slice(-20), ...touch(s, 'prefs') })),
       setExpiryReminders: (expiryReminders) => set((s) => ({ expiryReminders, ...touch(s, 'prefs') })),
       setVote: (offerId, vote) =>
         set((s) => {
@@ -168,6 +174,7 @@ export const useApp = create<State>()(
               patch.radiusKm = data.prefs.radiusKm;
               patch.interests = data.prefs.interests;
               patch.expiryReminders = data.prefs.expiryReminders;
+              patch.cards = data.prefs.cards ?? s.cards;
             }
           }
           return { ...patch, changedAt, remoteAt, base, dirty, lastSyncedAt: stamp };
@@ -189,7 +196,7 @@ export const useApp = create<State>()(
           };
         }),
     }),
-    { name: 'pinch-app', storage: createJSONStorage(() => AsyncStorage), version: 2, migrate: (old) => ({ votes: {}, changedAt: {}, dirty: [], remoteAt: {}, base: {}, account: null, lastSyncedAt: null, ...(old as object) }) as unknown as State },
+    { name: 'pinch-app', storage: createJSONStorage(() => AsyncStorage), version: 2, migrate: (old) => ({ cards: [], votes: {}, changedAt: {}, dirty: [], remoteAt: {}, base: {}, account: null, lastSyncedAt: null, ...(old as object) }) as unknown as State },
   ),
 );
 

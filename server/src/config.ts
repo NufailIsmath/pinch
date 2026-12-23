@@ -51,12 +51,18 @@ export const config = {
     secret: process.env.AUTH_SECRET ?? "",
     /** Days a sign-in lasts on a phone. */
     sessionDays: num(process.env.SESSION_DAYS, 180),
+    /** Optional: lets account deletion revoke Sign in with Apple. The key is the .p8 file's text. */
+    appleTeamId: process.env.APPLE_TEAM_ID ?? "",
+    appleKeyId: process.env.APPLE_KEY_ID ?? "",
+    applePrivateKey: (process.env.APPLE_PRIVATE_KEY ?? "").replace(/\\n/g, "\n"),
   },
   maxSearchesPerDiscovery: num(process.env.MAX_SEARCHES_PER_DISCOVERY, 6),
   /** How often due social accounts are checked (each account still waits SOCIAL_POLL_MINUTES). */
   socialCron: process.env.SOCIAL_CRON ?? "*/20 * * * *",
   /** Public URL of this server (used for OAuth redirects and the business page). */
   publicUrl: (process.env.PUBLIC_URL ?? `http://localhost:${num(process.env.PORT, 8787)}`).replace(/\/$/, ""),
+  /** Shown on the privacy, terms and support pages. */
+  supportEmail: process.env.SUPPORT_EMAIL ?? "",
   /** Bearer token for admin endpoints (following social accounts by hand). */
   adminToken: process.env.ADMIN_TOKEN ?? "",
   /** Pinch on WhatsApp (Meta's Cloud API). */

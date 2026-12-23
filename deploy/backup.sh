@@ -4,6 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 umask 077
 mkdir -p backups
+BACKUP_S3=${BACKUP_S3:-$(grep -E "^BACKUP_S3=" .env 2>/dev/null | tail -1 | cut -d= -f2- || true)}
 file=backups/pinch-$(date +%F-%H%M).sql.gz
 docker compose exec -T db pg_dump -U pinch --clean --if-exists pinch | gzip > "$file.part"
 mv "$file.part" "$file"

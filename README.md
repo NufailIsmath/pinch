@@ -117,6 +117,17 @@ Setup, in [Meta for Developers](https://developers.facebook.com/):
 3. Set `WHATSAPP_TOKEN` (a permanent System User token), `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_VERIFY_TOKEN` and `WHATSAPP_APP_SECRET` (defaults to `META_APP_SECRET`).
 4. For alerts after 24 hours, create a template whose body has `{{1}}` (the deal) and `{{2}}` (the link), for example "New on your Pinch watchlist: {{1}}. See it here: {{2}} Reply STOP to end alerts." Once approved, set `WHATSAPP_ALERT_TEMPLATE` to its name (and `WHATSAPP_TEMPLATE_LANG`, default `en`).
 
+## Bank and card offers
+
+Many deals need a particular bank's card. Pinch records which (from web search, shops' posts, or demo data), and shoppers pick their banks in Settings or by sending *card HNB* on WhatsApp. Deals for a card they hold are labelled "With your HNB card" and listed first; others say which card is needed. Only the bank name is stored, never card numbers. The bank choices are preset for Sri Lanka and India; elsewhere they are Visa, Mastercard and American Express.
+
+## Trust and store requirements
+
+- **Report this deal:** three different people hide a deal until a moderator restores it (`/v1/admin/reports`, with `ADMIN_TOKEN`).
+- **Public pages:** `/privacy`, `/terms` and `/support` (set `SUPPORT_EMAIL`).
+- **Account deletion** also revokes Sign in with Apple when `APPLE_TEAM_ID`, `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY` are set.
+- **CI:** GitHub Actions type-checks and tests the server (file store and PostGIS), builds its image and bundles the app.
+
 ## Hosting
 
 [`deploy/`](deploy/README.md) has a one-command setup for an EC2 instance: nginx with HTTPS and load balancing, several API copies, a background worker and Postgres.
@@ -201,6 +212,5 @@ Meta app setup: add the products **Facebook Login for Business**, **Instagram** 
 - Geofenced "you're near a deal" alerts (`expo-location` geofencing)
 - Home-screen widget showing today's best deal, and Siri / App Intents ("Hey Siri, ask Pinch for grocery deals")
 - Receipt scanning to log savings automatically
-- Revoke Apple tokens when an account is deleted (needs a Sign in with Apple private key on the server)
 - Direct integrations with merchant APIs and loyalty programmes
 - TikTok business accounts (Display API) once a merchant connects

@@ -1,4 +1,4 @@
-import type { AuthProvider, Category, Community, Vote, Device, Geo, Offer, SocialAccount, User, UserData } from "../types.js";
+import type { AuthProvider, Category, Community, Report, ReportReason, Vote, Device, Geo, Offer, SocialAccount, User, UserData } from "../types.js";
 
 export type ScanEntry = { offers: Offer[]; fetchedAt: number };
 
@@ -40,6 +40,13 @@ export interface Repo {
   vote(offerId: string, voter: string, vote: Vote, net?: string | null): Promise<void>;
   community(offerIds: string[]): Promise<Map<string, Community>>;
 
+  // Reports and moderation. A deal reported by REPORTS_TO_HIDE different people is hidden
+  // until a moderator decides; the moderator's decision always wins.
+  report(offerId: string, voter: string, reason: ReportReason, note: string | null, net?: string | null): Promise<void>;
+  reports(): Promise<Report[]>;
+  moderate(offerId: string, hidden: boolean): Promise<void>;
+  hiddenOffers(offerIds: string[]): Promise<Set<string>>;
+
   // Shared links keep a copy of the offer, so they work after it leaves the cache
   putShare(offer: Offer): Promise<void>;
   getShare(offerId: string): Promise<Offer | undefined>;
@@ -49,7 +56,7 @@ export interface Repo {
   getUser(id: string): Promise<User | undefined>;
   createUser(input: NewUser): Promise<User>;
   /** Fill in profile fields (email, name, second provider) without overwriting what's known. */
-  updateProfile(id: string, patch: Partial<Pick<User, "appleSub" | "googleSub" | "email" | "name">>): Promise<User | undefined>;
+  updateProfile(id: string, patch: Partial<Pick<User, "appleSub" | "googleSub" | "email" | "name">> & { appleRefresh?: string | null }): Promise<User | undefined>;
   setUserData(id: string, data: Partial<UserData>): Promise<User | undefined>;
   deleteUser(id: string): Promise<void>;
 
@@ -84,3 +91,5 @@ export const isExpiredOffer = (o: Pick<Offer, "validUntil">) =>
  */
 export const countsAs = (voter: string, net: string | null | undefined) =>
   voter.startsWith("user:") || !net ? voter : `net:${net}`;
+
+export const REPORTS_TO_HIDE = 3;

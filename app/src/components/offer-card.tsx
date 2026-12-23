@@ -1,8 +1,10 @@
 import { router } from 'expo-router';
 import { View } from 'react-native';
+import { usesCard } from '@/lib/cards';
 import { confirmedRecently } from '@/lib/community';
 import { daysLeft, distance, expiryLabel, money, timeAgo } from '@/lib/format';
 import type { Offer } from '@/lib/types';
+import { useApp } from '@/store/app';
 import { radius, sourceLabel, useTheme } from '@/theme';
 import { OfferArt } from './offer-art';
 import { Tap } from './pressable';
@@ -52,6 +54,18 @@ function PriceLine({ offer }: { offer: Offer }) {
   );
 }
 
+/** "HNB card" under a card-only deal; orange when it's one you hold. */
+function CardLine({ offer }: { offer: Offer }) {
+  const mine = useApp((s) => s.cards);
+  if (!offer.cards?.length) return null;
+  const yours = usesCard(offer, mine);
+  return (
+    <Text variant="caption" tone={yours ? 'accent' : 'tertiary'} numberOfLines={1} style={{ fontWeight: yours ? '600' : '500' }}>
+      {yours ? 'With your ' : ''}{offer.cards.join(' / ')} card{yours ? '' : ' only'}
+    </Text>
+  );
+}
+
 /** Large card for horizontal carousels. */
 export function OfferHeroCard({ offer, width }: { offer: Offer; width: number }) {
   return (
@@ -67,6 +81,7 @@ export function OfferHeroCard({ offer, width }: { offer: Offer; width: number })
         <Text variant="headline" numberOfLines={2}>{offer.title}</Text>
         <Text variant="caption" tone="secondary" numberOfLines={1}>{offer.storeName}</Text>
         <PriceLine offer={offer} />
+        <CardLine offer={offer} />
         <MetaLine offer={offer} />
       </View>
     </Tap>
@@ -92,6 +107,7 @@ export function OfferRow({ offer, divider = true }: { offer: Offer; divider?: bo
             {offer.storeName}
             {offer.price != null ? `  ·  ${money(offer.price, offer.currency)}` : ''}
           </Text>
+          <CardLine offer={offer} />
           <MetaLine offer={offer} />
         </View>
       </View>

@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash } from "node:crypto";
 import { esc, page } from "../lib/html.js";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -9,6 +9,7 @@ import { CategorySchema, type Category } from "../types.js";
 import { graph, GraphError } from "./graph.js";
 import { accountId, follow, pollAccount, publicAccount } from "./ingest.js";
 import { facebookPage } from "./platforms.js";
+import { isAdmin } from "../lib/admin.js";
 import { parseSignedRequest, seal, signState, verifyState, verifyWebhookSignature } from "./secrets.js";
 
 export const social = new Hono();
@@ -224,13 +225,6 @@ social.get("/v1/social/data-deletion/:code", (c) =>
 );
 
 /* ---------- Admin: follow accounts by hand ---------- */
-
-function isAdmin(header: string | undefined) {
-  if (!config.adminToken || !header?.startsWith("Bearer ")) return false;
-  const a = Buffer.from(header.slice(7));
-  const b = Buffer.from(config.adminToken);
-  return a.length === b.length && timingSafeEqual(a, b);
-}
 
 social.use("/v1/social/accounts/*", async (c, next) => (isAdmin(c.req.header("authorization")) ? next() : c.json({ error: "unauthorized" }, 401)));
 social.use("/v1/social/accounts", async (c, next) => (isAdmin(c.req.header("authorization")) ? next() : c.json({ error: "unauthorized" }, 401)));

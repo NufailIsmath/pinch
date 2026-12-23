@@ -57,7 +57,7 @@ export async function signInWithApple() {
   if (!cred.identityToken) throw new Error('Apple did not return a token');
   // Apple shares the name only the first time, so pass it along.
   const name = cred.fullName ? AppleAuthentication.formatFullName(cred.fullName).trim() || null : null;
-  return finish(await api.signIn('apple', { idToken: cred.identityToken, nonce, name }));
+  return finish(await api.signIn('apple', { idToken: cred.identityToken, nonce, name, authorizationCode: cred.authorizationCode }));
 }
 
 export async function signInWithGoogle() {
@@ -86,7 +86,7 @@ async function finish(res: { token: string; user: Account & { data: AccountData 
     watchlist: s.watchlist,
     saved: Object.values(s.saved).map(({ offer, savedAt }) => ({ offer, savedAt })),
     used: s.used,
-    prefs: { radiusKm: s.radiusKm, interests: s.interests, expiryReminders: s.expiryReminders },
+    prefs: { radiusKm: s.radiusKm, interests: s.interests, expiryReminders: s.expiryReminders, cards: s.cards },
   });
   useApp.getState().applyRemote(merged, { force: true });
   return account;

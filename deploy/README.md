@@ -63,13 +63,20 @@ curl https://api.yourdomain.com/health
 | Back up the database | `./backup.sh` |
 | Restore | `gunzip -c backups/<file>.sql.gz \| docker compose exec -T db psql -U pinch pinch` |
 
-Back up nightly and copy it off the machine (`crontab -e`; needs the AWS CLI and an instance role that can write to the bucket, with the metadata hop limit left at 1 since this runs on the host):
-
-```
-15 2 * * * BACKUP_S3=s3://your-bucket/pinch /home/ubuntu/pinch/deploy/backup.sh
-```
+`setup-ec2.sh` schedules a nightly backup at 02:15. It stays on the same machine unless you set `BACKUP_S3` in `.env` (needs the AWS CLI and an instance role that can write to the bucket).
 
 Certificates renew by themselves.
+
+## Reported deals
+
+A deal reported by three different people is hidden until you decide. With `ADMIN_TOKEN` from `.env`:
+
+```bash
+curl -H "Authorization: Bearer $ADMIN_TOKEN" https://api.yourdomain.com/v1/admin/reports
+curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" https://api.yourdomain.com/v1/admin/offers/<id>/hide      # or /restore
+```
+
+Your App Store and Meta listings can use `/privacy`, `/terms` and `/support`. Set `SUPPORT_EMAIL` first, and have the wording checked.
 
 ## What protects it
 

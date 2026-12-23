@@ -80,6 +80,10 @@ const HOURS: Partial<Record<Category, string[][]>> = {
 };
 const DEFAULT_HOURS = [[...Array(6).fill("10:00-21:00"), "closed"], Array(7).fill("10:00-20:00")];
 
+/** A couple of demo deals are card-only, using well-known local banks. */
+const DEMO_BANKS: Record<string, [string, string]> = { LKR: ["Commercial Bank", "HNB"], INR: ["HDFC Bank", "ICICI Bank"] };
+const CARD_DEALS: Record<string, number> = { "Saffron Table": 0, "ValuePlus Supermarket": 1 };
+
 /** "{5}" in a template -> that many US dollars' worth of local money, e.g. "Rs. 1,500". */
 const localise = (text: string, currency: string) =>
   text.replace(/\{(\d+(?:\.\d+)?)\}/g, (_, usd) => formatMoney(demoAmount(Number(usd), currency), currency));
@@ -109,6 +113,7 @@ export function demoOffers(geo: Geo, category: Category, radiusKm: number): RawO
       currency: price ? currency : null,
       promo_code: r() > 0.7 ? `PINCH${Math.ceil(r() * 90 + 9)}` : null,
       conditions: r() > 0.5 ? "While stocks last. Selected branches." : null,
+      cards: store in CARD_DEALS && DEMO_BANKS[currency] ? [DEMO_BANKS[currency][CARD_DEALS[store]]] : [],
       valid_until: new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10),
       source_url:
         source === "instagram" ? `https://instagram.com/${slug}` :

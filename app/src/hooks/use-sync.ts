@@ -95,7 +95,7 @@ const toWire = (s: ReturnType<typeof useApp.getState>, f: SyncField): Partial<Om
     case 'used':
       return { used: s.used };
     case 'prefs':
-      return { prefs: { radiusKm: s.radiusKm, interests: s.interests, expiryReminders: s.expiryReminders } };
+      return { prefs: { radiusKm: s.radiusKm, interests: s.interests, expiryReminders: s.expiryReminders, cards: s.cards } };
   }
 };
 

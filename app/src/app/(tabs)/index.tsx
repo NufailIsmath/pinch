@@ -13,6 +13,7 @@ import { EmptyState, Skeleton } from '@/components/states';
 import { Text } from '@/components/text';
 import { useFeed } from '@/hooks/use-feed';
 import { useLocation } from '@/hooks/use-location';
+import { usesCard } from '@/lib/cards';
 import { daysLeft, greeting } from '@/lib/format';
 import { CATEGORIES, type Category, type Offer } from '@/lib/types';
 import { useApp } from '@/store/app';
@@ -51,7 +52,10 @@ export default function Discover() {
   const [cat, setCat] = useState<Category | 'all'>('all');
 
   const cats = cat === 'all' ? (interests.length ? interests : (['restaurants', 'groceries'] as Category[])) : [cat];
-  const { offers, loading, error, reload } = useFeed(location, cats, radiusKm);
+  const { offers: found, loading, error, reload } = useFeed(location, cats, radiusKm);
+  const myCards = useApp((s) => s.cards);
+  // Deals for a card you hold move to the front, otherwise the server's order stays.
+  const offers = useMemo(() => [...found].sort((a, b) => Number(usesCard(b, myCards)) - Number(usesCard(a, myCards))), [found, myCards]);
 
   const chipOrder = useMemo(() => [...interests, ...CATEGORIES.filter((c) => !interests.includes(c) && c !== 'other')], [interests]);
 

@@ -112,6 +112,16 @@ describe("whatsapp webhook", () => {
     expect(put.status).toBe(404);
   });
 
+  it("remembers bank cards and puts their deals first", async () => {
+    await say(PHONE, "card HNB credit card");
+    expect(sent[0].text!.body).toContain("HNB");
+    sent = [];
+    await say(PHONE, "grocery offers");
+    expect(sent[0].text!.body.split("\n\n")[1]).toContain("your HNB card");
+    await say(PHONE, "remove card hnb");
+    expect((await store.getDevice(`wa:${PHONE}`))!.whatsapp!.cards).toEqual([]);
+  });
+
   it("forgets you on STOP", async () => {
     await say(PHONE, "STOP");
     expect(await store.getDevice(`wa:${PHONE}`)).toBeUndefined();

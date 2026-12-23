@@ -37,6 +37,7 @@ const Extracted = z.object({
       currency: z.string().nullable(),
       promo_code: z.string().nullable(),
       conditions: z.string().nullable(),
+      cards: z.array(z.string()).nullable().optional(),
       valid_until: z.string().nullable(),
       store_address: z.string().nullable(),
       tags: z.array(z.string()),
@@ -57,6 +58,7 @@ Rules:
 - Never invent prices, codes or dates. Use null when the post doesn't say.
 - category: one of ${CATEGORIES.join(", ")}, or null to use the business's usual category.
 - title: short and plain, e.g. "2-for-1 large pizzas". discount_text: badge text, e.g. "30% OFF", "BOGO", "Rs 500 OFF".
+- cards: banks or card brands the offer is limited to (e.g. "HNB"), else empty.
 - post_index: the number of the post the offer came from. One post can hold several offers. Return an empty list if none.`;
 
 const MAX_IMAGES = 8;
@@ -169,6 +171,7 @@ export async function extractOffers(account: SocialAccount, posts: SocialPost[])
       currency: o.currency,
       promo_code: o.promo_code,
       conditions: o.conditions,
+      cards: o.cards,
       valid_until: o.valid_until,
       source_url: post.permalink,
       source_type: post.platform,

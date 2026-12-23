@@ -70,6 +70,8 @@ export const OfferSchema = z.object({
   currency: z.string().nullable(),
   promoCode: z.string().nullable(),
   conditions: z.string().nullable(),
+  /** Banks or cards the deal is limited to, e.g. ["HNB"]. Empty or absent: anyone can use it. */
+  cards: z.array(z.string()).optional(),
   validUntil: z.string().nullable(), // ISO date (YYYY-MM-DD)
   sourceUrl: z.string(),
   sourceType: SourceTypeSchema,
@@ -131,7 +133,7 @@ export type Device = {
   alerts: Alert[];
   notifiedOfferIds: string[];
   /** Set for WhatsApp chats: when they last wrote (for the 24h window) and a question awaiting their location. */
-  whatsapp?: { lastInboundAt: string; pendingText?: string | null } | null;
+  whatsapp?: { lastInboundAt: string; pendingText?: string | null; cards?: string[] } | null;
   updatedAt: string;
 };
 
@@ -184,6 +186,8 @@ export const PrefsSchema = z.object({
   radiusKm: z.number().min(0.5).max(50),
   interests: z.array(CategorySchema).max(12),
   expiryReminders: z.boolean(),
+  /** Banks whose cards the shopper holds, for card-only deals. */
+  cards: z.array(z.string().max(60)).max(20).optional(),
 });
 export type Prefs = z.infer<typeof PrefsSchema>;
 
@@ -208,5 +212,11 @@ export type User = {
   googleSub: string | null;
   email: string | null;
   name: string | null;
+  /** Sealed Apple refresh token; never sent to the app. */
+  appleRefresh?: string | null;
   createdAt: string;
 } & UserData;
+
+export const REPORT_REASONS = ["wrong", "ended", "scam", "offensive", "other"] as const;
+export type ReportReason = (typeof REPORT_REASONS)[number];
+export type Report = { offerId: string; reasons: ReportReason[]; reporters: number; notes: string[]; lastAt: string; hidden: boolean };

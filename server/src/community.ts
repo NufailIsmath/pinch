@@ -25,6 +25,9 @@ export function confirmedRecently(c: Community | null | undefined, now = Date.no
 /** Attach answers, drop ended deals, nudge confirmed ones up. */
 export async function withCommunity(offers: Offer[], opts: { keepEnded?: boolean } = {}): Promise<Offer[]> {
   if (!offers.length) return offers;
+  // Reported or moderated away: gone everywhere, offer page and share links included.
+  const hidden = await store.hiddenOffers(offers.map((o) => o.id)).catch(() => new Set<string>());
+  if (hidden.size) offers = offers.filter((o) => !hidden.has(o.id));
   const map = await store.community(offers.map((o) => o.id)).catch(() => new Map<string, Community>());
   if (!map.size) return offers;
   return offers

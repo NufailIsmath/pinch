@@ -23,6 +23,8 @@ export type Offer = {
   currency: string | null;
   promoCode: string | null;
   conditions: string | null;
+  /** Banks or cards the deal is limited to. */
+  cards?: string[];
   validUntil: string | null;
   sourceUrl: string;
   sourceType: SourceType;
@@ -71,7 +73,7 @@ export type Alert = {
 
 export type Saved = { offer: Offer; savedAt: string; reminderId?: string };
 export type Used = { offerId: string; title: string; saved: number; currency: string | null; at: string };
-export type Prefs = { radiusKm: number; interests: Category[]; expiryReminders: boolean };
+export type Prefs = { radiusKm: number; interests: Category[]; expiryReminders: boolean; cards?: string[] };
 
 export const SYNC_FIELDS = ['watchlist', 'saved', 'used', 'prefs'] as const;
 export type SyncField = (typeof SYNC_FIELDS)[number];
@@ -88,3 +90,5 @@ export type AccountData = {
 export type AuthProvider = 'apple' | 'google';
 
 export type Account = { id: string; email: string | null; name: string | null; providers: AuthProvider[]; createdAt: string };
+
+export type ReportReason = 'wrong' | 'ended' | 'scam' | 'offensive' | 'other';

@@ -149,6 +149,20 @@ describe.each(backends)("%s store", (_name, make) => {
     expect(await repo.getDevice("wa:94770000000")).toBeUndefined();
   });
 
+  it("hides a deal reported by enough different people, unless a moderator says otherwise", async () => {
+    await repo.report("r1", "device:a", "scam", "not real", "netA");
+    await repo.report("r1", "device:b", "wrong", null, "netA"); // same network: one person
+    await repo.report("r1", "device:c", "wrong", null, "netB");
+    expect((await repo.hiddenOffers(["r1", "r2"])).size).toBe(0);
+    await repo.report("r1", "user:u", "wrong", null, "netB");
+    expect([...(await repo.hiddenOffers(["r1", "r2"]))]).toEqual(["r1"]);
+    expect((await repo.reports()).find((r) => r.offerId === "r1")).toMatchObject({ reporters: 3, reasons: ["scam", "wrong"], notes: ["not real"], hidden: true });
+    await repo.moderate("r1", false);
+    expect((await repo.hiddenOffers(["r1"])).size).toBe(0);
+    await repo.moderate("r2", true);
+    expect([...(await repo.hiddenOffers(["r2"]))]).toEqual(["r2"]);
+  });
+
   it("keeps shared offers", async () => {
     expect(await repo.getShare("sh1")).toBeUndefined();
     await repo.putShare(offer("sh1"));

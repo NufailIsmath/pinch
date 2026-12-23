@@ -11,7 +11,8 @@ import { endedByCommunity, withCommunity } from "./community.js";
 import { config } from "./config.js";
 import { isWhatsApp } from "./whatsapp/alerts.js";
 import { netHash, rateLimiter } from "./lib/net.js";
-import { CategorySchema, GeoSchema, VOTES, WatchItemSchema, type Category } from "./types.js";
+import { isAdmin } from "./lib/admin.js";
+import { CategorySchema, GeoSchema, REPORT_REASONS, VOTES, WatchItemSchema, type Category } from "./types.js";
 
 export const api = new Hono();
 
@@ -61,16 +62,16 @@ api.get("/v1/feed", async (c) => {
 api.get("/v1/offers/:id", async (c) => {
   const id = c.req.param("id");
   const offer = (await store.findOffer(id)) ?? (await store.getShare(id));
-  if (!offer) return c.json(bad("not found"), 404);
-  // The offer page shows answers even when they say the deal ended.
-  const [withAnswers] = await withCommunity([offer], { keepEnded: true });
+  // The offer page shows answers even when they say the deal ended, but never a hidden deal.
+  const [withAnswers] = offer ? await withCommunity([offer], { keepEnded: true }) : [];
+  if (!withAnswers) return c.json(bad("not found"), 404);
   return c.json(withAnswers);
 });
 
-/** "Still on?": a shopper says whether the deal worked for them. One answer per person, latest counts. */
 /** 30 answers an hour per network (and per account), across all offers. */
 const voteLimit = rateLimiter(30, 3_600_000);
 
+/** "Still on?": a shopper says whether the deal worked for them. One answer per person, latest counts. */
 api.post("/v1/offers/:id/feedback", async (c) => {
   const body = z
     .object({ vote: z.enum(VOTES), deviceId: z.string().min(6).max(100).optional() })
@@ -87,6 +88,43 @@ api.post("/v1/offers/:id/feedback", async (c) => {
   await store.vote(id, voter, body.data.vote, net);
   const community = (await store.community([id])).get(id) ?? null;
   return c.json({ community, ended: endedByCommunity(community) });
+});
+
+/** 10 reports an hour per network. */
+const reportLimit = rateLimiter(10, 3_600_000);
+
+api.post("/v1/offers/:id/report", async (c) => {
+  const body = z
+    .object({ reason: z.enum(REPORT_REASONS), note: z.string().trim().max(300).optional(), deviceId: z.string().min(6).max(100).optional() })
+    .safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json(bad("a reason is required"), 400);
+  const user = await currentUser(c);
+  const voter = user ? `user:${user.id}` : body.data.deviceId ? `device:${body.data.deviceId}` : null;
+  if (!voter) return c.json(bad("deviceId is required when signed out"), 400);
+  const net = netHash(c);
+  if (!reportLimit(net ?? voter)) return c.json(bad("too many reports, try again later"), 429);
+  const id = c.req.param("id");
+  if (!(await store.findOffer(id)) && !(await store.getShare(id))) return c.json(bad("not found"), 404);
+  await store.report(id, voter, body.data.reason, body.data.note || null, net);
+  return c.json({ ok: true });
+});
+
+/* Moderation (Authorization: Bearer ADMIN_TOKEN). */
+api.use("/v1/admin/*", async (c, next) => (isAdmin(c.req.header("authorization")) ? next() : c.json(bad("unauthorized"), 401)));
+api.get("/v1/admin/reports", async (c) => {
+  const reports = await store.reports();
+  return c.json(
+    await Promise.all(
+      reports.map(async (r) => {
+        const o = (await store.findOffer(r.offerId)) ?? (await store.getShare(r.offerId));
+        return { ...r, store: o?.storeName ?? null, title: o?.title ?? null, source: o?.sourceUrl ?? null };
+      }),
+    ),
+  );
+});
+api.post("/v1/admin/offers/:id/:action{hide|restore}", async (c) => {
+  await store.moderate(c.req.param("id"), c.req.param("action") === "hide");
+  return c.json({ ok: true });
 });
 
 /** Register / update a device: push token, location, preferences. */

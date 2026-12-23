@@ -1,6 +1,6 @@
 import Constants from 'expo-constants';
 import { currentToken } from './session';
-import type { Account, AccountData, Alert, AuthProvider, Category, Community, Geo, Intent, Offer, SyncField, Vote, WatchItem } from './types';
+import type { Account, AccountData, Alert, AuthProvider, Category, Community, Geo, Intent, Offer, ReportReason, SyncField, Vote, WatchItem } from './types';
 
 /**
  * API base URL. Set EXPO_PUBLIC_API_URL for production; in development we
@@ -83,13 +83,15 @@ export const api = {
       body: JSON.stringify({ vote, deviceId }),
       timeoutMs: 15_000,
     }),
+  report: (offerId: string, reason: ReportReason, deviceId: string) =>
+    request<{ ok: true }>(`/v1/offers/${offerId}/report`, { method: 'POST', body: JSON.stringify({ reason, deviceId }), timeoutMs: 15_000 }),
   /** A public link with a rich preview (WhatsApp, iMessage…) plus ready-made message text. */
   shareLink: (offerId: string) => request<{ url: string; text: string }>(`/v1/offers/${offerId}/share`, { method: 'POST', timeoutMs: 10_000 }),
 
   /* Accounts */
   authConfig: () => request<{ apple: boolean; google: boolean }>('/v1/auth/config', { timeoutMs: 10_000 }),
   nonce: () => request<{ nonce: string }>('/v1/auth/nonce', { timeoutMs: 15_000 }),
-  signIn: (provider: AuthProvider, body: { idToken: string; nonce?: string; name?: string | null }) =>
+  signIn: (provider: AuthProvider, body: { idToken: string; nonce?: string; name?: string | null; authorizationCode?: string | null }) =>
     request<{ token: string; user: Account & { data: AccountData }; isNew: boolean }>(`/v1/auth/${provider}`, {
       method: 'POST',
       body: JSON.stringify(body),
