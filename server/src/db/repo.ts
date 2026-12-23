@@ -18,6 +18,7 @@ export interface Repo {
   getDevice(id: string): Promise<Device | undefined>;
   upsertDevice(id: string, patch: Partial<Omit<Device, "id">>): Promise<Device>;
   allDevices(): Promise<Device[]>;
+  deleteDevice(id: string): Promise<void>;
   devicesForUser(userId: string): Promise<Device[]>;
 
   // Web discovery results, cached per ~5 km cell and category

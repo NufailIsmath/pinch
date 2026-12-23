@@ -9,12 +9,16 @@ import { currentUser } from "./auth/routes.js";
 import { store } from "./store.js";
 import { endedByCommunity, withCommunity } from "./community.js";
 import { config } from "./config.js";
+import { isWhatsApp } from "./whatsapp/alerts.js";
 import { netHash, rateLimiter } from "./lib/net.js";
 import { CategorySchema, GeoSchema, VOTES, WatchItemSchema, type Category } from "./types.js";
 
 export const api = new Hono();
 
 const bad = (msg: string) => ({ error: msg });
+
+// WhatsApp chats are devices too, keyed by phone number: the public device API must never reach them.
+api.use("/v1/devices/:id/*", async (c, next) => (isWhatsApp(c.req.param("id")) ? c.json(bad("not found"), 404) : next()));
 
 api.get("/health", (c) => c.json({ ok: true, mode: config.aiEnabled ? "live" : "demo", provider: config.aiProvider }));
 

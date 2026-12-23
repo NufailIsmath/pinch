@@ -22,6 +22,7 @@ type DeviceRow = {
   watchlist: Device["watchlist"];
   alerts: Device["alerts"];
   notified_offer_ids: string[];
+  whatsapp: Device["whatsapp"];
   updated_at: Date;
 };
 
@@ -48,6 +49,7 @@ const toDevice = (r: DeviceRow): Device => ({
   interests: r.interests,
   watchlist: r.watchlist,
   alerts: r.alerts,
+  whatsapp: r.whatsapp,
   notifiedOfferIds: r.notified_offer_ids,
   updatedAt: r.updated_at.toISOString(),
 });
@@ -121,18 +123,24 @@ export class PgRepo implements Repo {
     const cur = await this.getDevice(id);
     const d = { ...cur, ...patch };
     const [r] = await this.sql<DeviceRow[]>`
-      insert into devices (id, user_id, push_token, location, radius_km, interests, watchlist, alerts, notified_offer_ids, updated_at)
+      insert into devices (id, user_id, push_token, location, radius_km, interests, watchlist, alerts, notified_offer_ids, whatsapp, updated_at)
       values (
         ${id}, ${d.userId ?? null}, ${d.pushToken ?? null}, ${d.location ? this.sql.json(j(d.location)) : null},
         ${d.radiusKm ?? 5}, ${d.interests ?? []}::text[], ${this.sql.json(j(d.watchlist ?? []))},
-        ${this.sql.json(j(d.alerts ?? []))}, ${d.notifiedOfferIds ?? []}::text[], now()
+        ${this.sql.json(j(d.alerts ?? []))}, ${d.notifiedOfferIds ?? []}::text[],
+        ${d.whatsapp ? this.sql.json(j(d.whatsapp)) : null}, now()
       )
       on conflict (id) do update set
         user_id = excluded.user_id, push_token = excluded.push_token, location = excluded.location,
         radius_km = excluded.radius_km, interests = excluded.interests, watchlist = excluded.watchlist,
-        alerts = excluded.alerts, notified_offer_ids = excluded.notified_offer_ids, updated_at = now()
+        alerts = excluded.alerts, notified_offer_ids = excluded.notified_offer_ids,
+        whatsapp = excluded.whatsapp, updated_at = now()
       returning *`;
     return toDevice(r);
+  }
+
+  async deleteDevice(id: string) {
+    await this.sql`delete from devices where id = ${id}`;
   }
 
   async allDevices() {

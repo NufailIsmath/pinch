@@ -140,6 +140,15 @@ describe.each(backends)("%s store", (_name, make) => {
     expect((await repo.community(["n2"])).get("n2")).toMatchObject({ ended: 1 });
   });
 
+  it("keeps a WhatsApp chat until it's deleted", async () => {
+    const at = new Date().toISOString();
+    await repo.upsertDevice("wa:94770000000", { whatsapp: { lastInboundAt: at, pendingText: "pizza" } });
+    await repo.upsertDevice("wa:94770000000", { radiusKm: 3 });
+    expect((await repo.getDevice("wa:94770000000"))?.whatsapp).toEqual({ lastInboundAt: at, pendingText: "pizza" });
+    await repo.deleteDevice("wa:94770000000");
+    expect(await repo.getDevice("wa:94770000000")).toBeUndefined();
+  });
+
   it("keeps shared offers", async () => {
     expect(await repo.getShare("sh1")).toBeUndefined();
     await repo.putShare(offer("sh1"));

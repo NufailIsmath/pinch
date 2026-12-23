@@ -59,6 +59,16 @@ export const config = {
   publicUrl: (process.env.PUBLIC_URL ?? `http://localhost:${num(process.env.PORT, 8787)}`).replace(/\/$/, ""),
   /** Bearer token for admin endpoints (following social accounts by hand). */
   adminToken: process.env.ADMIN_TOKEN ?? "",
+  /** Pinch on WhatsApp (Meta's Cloud API). */
+  whatsapp: {
+    token: process.env.WHATSAPP_TOKEN ?? "",
+    phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID ?? "",
+    verifyToken: process.env.WHATSAPP_VERIFY_TOKEN ?? "",
+    appSecret: process.env.WHATSAPP_APP_SECRET || process.env.META_APP_SECRET || "",
+    /** Approved template for alerts after the 24h window: body {{1}} = deal, {{2}} = link. */
+    alertTemplate: process.env.WHATSAPP_ALERT_TEMPLATE ?? "",
+    templateLanguage: process.env.WHATSAPP_TEMPLATE_LANG ?? "en",
+  },
   meta: {
     appId: process.env.META_APP_ID ?? "",
     appSecret: process.env.META_APP_SECRET ?? "",

@@ -80,6 +80,11 @@ export class MemoryRepo implements Repo {
     return clone(next);
   }
 
+  async deleteDevice(id: string) {
+    delete this.data.devices[id];
+    this.persist();
+  }
+
   async allDevices() {
     return Object.values(this.data.devices).map(clone);
   }

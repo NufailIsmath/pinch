@@ -9,6 +9,7 @@ import { api } from "./routes.js";
 import { store } from "./store.js";
 import { social } from "./social/routes.js";
 import { share } from "./share/routes.js";
+import { whatsapp } from "./whatsapp/routes.js";
 
 const app = new Hono();
 app.use("*", logger());
@@ -17,6 +18,7 @@ app.route("/", api);
 app.route("/", auth);
 app.route("/", social);
 app.route("/", share);
+app.route("/", whatsapp);
 
 await store.init();
 console.log(`[db] ${store.kind === "postgres" ? "Postgres" : `local file in ${config.dataDir}`}`);

@@ -99,6 +99,24 @@ Safety and compliance:
 
 Not covered (Meta doesn't allow it): personal accounts, Stories, and searching Instagram by location.
 
+## Pinch on WhatsApp
+
+People can use Pinch without installing anything, by messaging your WhatsApp business number:
+
+- Send a location (WhatsApp's own button) to get the best deals nearby.
+- Ask in plain words: "pizza under 2000", "grocery offers".
+- *watch Keells*, *unwatch Keells*, *list*: a watchlist with alerts.
+- *stop*: deletes their location and watchlist.
+
+Alerts inside 24 hours of the person's last message are ordinary messages. After that WhatsApp only allows an approved template, so without `WHATSAPP_ALERT_TEMPLATE` nothing is sent. Voice notes and photos aren't read yet, replies are in English, and typed Sinhala or Tamil is only understood with an AI key. The country (for currency) comes from the dialling code. Each chat can send 40 messages an hour.
+
+Setup, in [Meta for Developers](https://developers.facebook.com/):
+
+1. Add the **WhatsApp** product to your app. Meta provides a test number; a real number needs business verification.
+2. Set the webhook to `PUBLIC_URL/v1/whatsapp/webhook`, with your own verify token, and subscribe to `messages`.
+3. Set `WHATSAPP_TOKEN` (a permanent System User token), `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_VERIFY_TOKEN` and `WHATSAPP_APP_SECRET` (defaults to `META_APP_SECRET`).
+4. For alerts after 24 hours, create a template whose body has `{{1}}` (the deal) and `{{2}}` (the link), for example "New on your Pinch watchlist: {{1}}. See it here: {{2}} Reply STOP to end alerts." Once approved, set `WHATSAPP_ALERT_TEMPLATE` to its name (and `WHATSAPP_TEMPLATE_LANG`, default `en`).
+
 ## Getting started
 
 ### 1. Run the API

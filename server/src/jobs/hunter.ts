@@ -6,6 +6,7 @@ import { cellKey } from "../lib/geo.js";
 import { newId } from "../lib/id.js";
 import { store } from "../store.js";
 import { matchesKeywords, offersFor, refreshArea } from "../sources/offers.js";
+import { isWhatsApp, sendAlerts } from "../whatsapp/alerts.js";
 import type { Alert, Category, Device, Offer, WatchItem } from "../types.js";
 
 const expo = new Expo();
@@ -77,6 +78,7 @@ export async function checkDevice(device: Device): Promise<Alert[]> {
 }
 
 async function push(d: Device, alerts: Alert[]) {
+  if (isWhatsApp(d.id)) return sendAlerts(d, alerts);
   if (!d.pushToken || !Expo.isExpoPushToken(d.pushToken)) return;
   const top = alerts.slice(0, 3);
   const messages: ExpoPushMessage[] = top.map((a) => ({
