@@ -1,6 +1,9 @@
 import cron from "node-cron";
 import { Expo, type ExpoPushMessage } from "expo-server-sdk";
+import { unlimited } from "../billing/plan.js";
 import { config, socialEnabled } from "../config.js";
+import { ALERT_TEXT } from "../lib/alertText.js";
+import { queueDeviceCheck } from "./queue.js";
 import { pollDue } from "../social/ingest.js";
 import { cellKey } from "../lib/geo.js";
 import { newId } from "../lib/id.js";
@@ -42,6 +45,15 @@ async function withAccount(d: Device): Promise<Device> {
   };
 }
 
+export const FLASH_HEAD_START_MS = 3_600_000;
+
+/** A deal that ends today or tomorrow (Sri Lanka's date). */
+export function isFlash(o: Offer, now = Date.now()) {
+  if (!o.validUntil) return false;
+  const tomorrow = new Date(now + 5.5 * 3_600_000 + 86_400_000).toISOString().slice(0, 10);
+  return o.validUntil.slice(0, 10) <= tomorrow;
+}
+
 /** Find new offers for one device's watchlist and create alerts (+ push). */
 export async function checkDevice(device: Device): Promise<Alert[]> {
   const d = await withAccount(device);
@@ -50,23 +62,34 @@ export async function checkDevice(device: Device): Promise<Alert[]> {
     await Promise.all(categoriesFor(d).map((c) => offersFor(d.location!, c, d.radiusKm)))
   ).flat();
 
+  // Pinch Pro hears about flash deals first; everyone else a little later.
+  const early = unlimited(d.userId ? await store.getUser(d.userId) : undefined);
+  const words = ALERT_TEXT[d.lang ?? "en"];
+  let held = false;
+
   const notified = new Set(d.notifiedOfferIds);
   const fresh: Alert[] = [];
   for (const item of d.watchlist) {
     for (const o of offers) {
       if (notified.has(o.id) || !watchMatches(item, o)) continue;
+      if (!early && isFlash(o) && Date.now() - Date.parse(o.foundAt) < FLASH_HEAD_START_MS) {
+        held = true;
+        continue;
+      }
       notified.add(o.id);
       fresh.push({
         id: newId(),
         watchItemId: item.id,
         offerId: o.id,
-        title: `${o.discountText} at ${o.storeName}`,
-        body: `${o.title}${o.distanceKm != null ? ` · ${o.distanceKm} km away` : ""}`,
+        title: words.title(o.discountText, o.storeName),
+        body: `${o.title}${o.distanceKm != null ? ` · ${words.away(o.distanceKm)}` : ""}`,
         createdAt: new Date().toISOString(),
         read: false,
       });
     }
   }
+  // Look again once the head start is over. A key of its own: this job may be running now.
+  if (held) await queueDeviceCheck(d.id, { key: "flash", delayMs: FLASH_HEAD_START_MS });
   if (!fresh.length) return [];
 
   await store.upsertDevice(d.id, {
@@ -80,6 +103,7 @@ export async function checkDevice(device: Device): Promise<Alert[]> {
 async function push(d: Device, alerts: Alert[]) {
   if (isWhatsApp(d.id)) return sendAlerts(d, alerts);
   if (!d.pushToken || !Expo.isExpoPushToken(d.pushToken)) return;
+  const words = ALERT_TEXT[d.lang ?? "en"];
   const top = alerts.slice(0, 3);
   const messages: ExpoPushMessage[] = top.map((a) => ({
     to: d.pushToken!,
@@ -89,7 +113,7 @@ async function push(d: Device, alerts: Alert[]) {
     data: { offerId: a.offerId },
   }));
   if (alerts.length > top.length) {
-    messages.push({ to: d.pushToken, title: "More deals on your watchlist", body: `${alerts.length - top.length} more new offers near you`, data: {} });
+    messages.push({ to: d.pushToken, title: words.moreTitle, body: words.moreBody(alerts.length - top.length), data: {} });
   }
   for (const chunk of expo.chunkPushNotifications(messages)) {
     try {

@@ -375,11 +375,11 @@ export class MemoryRepo implements Repo {
     this.persist();
   }
 
-  async claimJob() {
+  async claimJob(opts: { noScans?: boolean } = {}) {
     const now = Date.now();
     const all = Object.values(this.data.jobs);
     const busy = new Set(all.filter((j) => j.group && j.lockedUntil >= now).map((j) => j.group));
-    const job = all.filter((j) => j.runAt <= now && j.lockedUntil < now && !(j.group && busy.has(j.group))).sort((a, b) => a.seq - b.seq)[0];
+    const job = all.filter((j) => j.runAt <= now && j.lockedUntil < now && !(j.group && busy.has(j.group)) && !(opts.noScans && j.kind === "scan")).sort((a, b) => Number(a.kind === "scan") - Number(b.kind === "scan") || a.seq - b.seq)[0];
     if (!job) return undefined;
     job.lockedUntil = now + 5 * 60_000;
     job.attempts++;

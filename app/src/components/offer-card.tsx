@@ -7,6 +7,7 @@ import { daysLeft, distance, expiryLabel, money, timeAgo } from '@/lib/format';
 import type { Offer } from '@/lib/types';
 import { useApp } from '@/store/app';
 import { radius, sourceLabel, useTheme } from '@/theme';
+import { Icon } from './icon';
 import { OfferArt } from './offer-art';
 import { Tap } from './pressable';
 import { SaveButton } from './save-button';
@@ -67,6 +68,16 @@ function CardLine({ offer }: { offer: Offer }) {
   );
 }
 
+/** Confirm or report without opening the deal. */
+function FeedbackButton({ offer }: { offer: Offer }) {
+  const t = useTheme();
+  return (
+    <Tap onPress={() => router.push({ pathname: '/feedback', params: { id: offer.id } })} accessibilityRole="button" accessibilityLabel={tr('Still on, or report this deal')} hitSlop={10}>
+      <Icon ios="ellipsis" android="more_horiz" size={18} color={t.textTertiary} />
+    </Tap>
+  );
+}
+
 /** Large card for horizontal carousels. */
 export function OfferHeroCard({ offer, width }: { offer: Offer; width: number }) {
   return (
@@ -80,7 +91,10 @@ export function OfferHeroCard({ offer, width }: { offer: Offer; width: number })
       <View style={{ paddingTop: 12, gap: 4 }}>
         {offer.imageUrl ? <DealBadge text={offer.discountText} /> : null}
         <Text variant="headline" numberOfLines={2}>{offer.title}</Text>
-        <Text variant="caption" tone="secondary" numberOfLines={1}>{offer.storeName}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Text variant="caption" tone="secondary" numberOfLines={1} style={{ flex: 1 }}>{offer.storeName}</Text>
+          <FeedbackButton offer={offer} />
+        </View>
         <PriceLine offer={offer} />
         <CardLine offer={offer} />
         <MetaLine offer={offer} />
@@ -102,7 +116,10 @@ export function OfferRow({ offer, divider = true }: { offer: Offer; divider?: bo
               <DealBadge text={offer.discountText} size="sm" />
               <Text variant="headline" numberOfLines={2}>{offer.title}</Text>
             </View>
-            <SaveButton offer={offer} size={34} />
+            <View style={{ alignItems: 'center', gap: 10 }}>
+              <SaveButton offer={offer} size={34} />
+              <FeedbackButton offer={offer} />
+            </View>
           </View>
           <Text variant="caption" tone="secondary" numberOfLines={1}>
             {offer.storeName}

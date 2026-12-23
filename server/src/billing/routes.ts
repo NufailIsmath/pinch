@@ -29,6 +29,7 @@ const Event = z.object({
     app_user_id: z.string(),
     event_timestamp_ms: z.number(),
     expiration_at_ms: z.number().nullable().optional(),
+    grace_period_expiration_at_ms: z.number().nullable().optional(),
     entitlement_ids: z.array(z.string()).nullable().optional(),
     transferred_from: z.array(z.string()).optional(),
     transferred_to: z.array(z.string()).optional(),
@@ -55,7 +56,7 @@ billing.post("/v1/webhooks/revenuecat", async (c) => {
     // A restore on another account moves the purchase there.
     let until: string | null = null;
     for (const id of e.transferred_from ?? []) {
-      const from = (await store.findByAuthId(id))?.proUntil;
+      const from = (await store.findByAuthId(id))?.proUntil ?? (await store.takeTemp<string>(`pro:${id}`));
       if (from && (!until || from > until)) until = from;
       await store.setPro(id, null, at);
     }
@@ -64,7 +65,9 @@ billing.post("/v1/webhooks/revenuecat", async (c) => {
   }
   if (!e.app_user_id || !e.entitlement_ids?.includes(config.revenuecat.entitlement)) return c.json({ ok: true });
   // CANCELLATION only stops renewal; access lasts until expiration_at_ms, like every other event.
-  const until = e.expiration_at_ms ? new Date(e.expiration_at_ms).toISOString() : e.type === "EXPIRATION" ? null : FOREVER;
+  // While the store retries a failed renewal, access lasts to the end of the grace period.
+  const ends = Math.max(e.expiration_at_ms ?? 0, e.grace_period_expiration_at_ms ?? 0);
+  const until = ends ? new Date(ends).toISOString() : e.type === "EXPIRATION" ? null : FOREVER;
   await store.setPro(e.app_user_id, until, at);
   return c.json({ ok: true });
 });

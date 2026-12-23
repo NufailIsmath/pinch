@@ -172,19 +172,21 @@ export const useApp = create<State>()(
               // Both phones changed this list: keep both sides' edits and send the result back.
               changedAt[f] = stamp;
             }
-            const merge = d === 'merge';
+            // Lists are always combined with what was last synced, so items only this phone
+            // has (over the Basic limit, say) survive the account's copy arriving.
+            const adopt = d === 'adopt';
             if (f === 'watchlist') {
-              patch.watchlist = merge ? threeWay('watchlist', s.base.watchlist ?? [], s.watchlist, data.watchlist) : data.watchlist;
-              if (!merge) base.watchlist = keysOf('watchlist', data.watchlist);
+              patch.watchlist = threeWay('watchlist', s.base.watchlist ?? [], s.watchlist, data.watchlist);
+              if (adopt) base.watchlist = keysOf('watchlist', data.watchlist);
             } else if (f === 'saved') {
               const local = Object.values(s.saved).map(({ offer, savedAt }) => ({ offer, savedAt }));
-              const next = merge ? threeWay('saved', s.base.saved ?? [], local, data.saved) : data.saved;
+              const next = threeWay('saved', s.base.saved ?? [], local, data.saved);
               // Keep this phone's scheduled reminders for deals it already had.
               patch.saved = Object.fromEntries(next.map((x) => [x.offer.id, { ...x, reminderId: s.saved[x.offer.id]?.reminderId }]));
-              if (!merge) base.saved = keysOf('saved', data.saved);
+              if (adopt) base.saved = keysOf('saved', data.saved);
             } else if (f === 'used') {
-              patch.used = merge ? threeWay('used', s.base.used ?? [], s.used, data.used) : data.used;
-              if (!merge) base.used = keysOf('used', data.used);
+              patch.used = threeWay('used', s.base.used ?? [], s.used, data.used);
+              if (adopt) base.used = keysOf('used', data.used);
             } else if (data.prefs) {
               patch.radiusKm = data.prefs.radiusKm;
               patch.interests = data.prefs.interests;

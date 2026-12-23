@@ -16,7 +16,16 @@ Rules:
 - reply: one short, warm sentence (max 18 words) confirming what you're hunting for, in the language of the request. No emojis. Never ask questions.
 - keywords are always in English, whatever language the request is in.`;
 
+/** Someone is waiting, and the proxy gives up at 30s: past this, understand the words ourselves. */
+const PATIENCE_MS = 10_000;
+
 export async function parseIntent(text: string, defaultRadiusKm: number, currency?: string | null): Promise<Intent> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<Intent>((resolve) => (timer = setTimeout(() => resolve(heuristicIntent(text, defaultRadiusKm)), PATIENCE_MS)));
+  return Promise.race([askModel(text, defaultRadiusKm, currency), late]).finally(() => clearTimeout(timer));
+}
+
+async function askModel(text: string, defaultRadiusKm: number, currency?: string | null): Promise<Intent> {
   const prompt = `Preferred radius: ${defaultRadiusKm} km.${currency ? `\nLocal currency: ${currency}.` : ""}\nRequest: ${text}`;
   if (gemini) {
     try {

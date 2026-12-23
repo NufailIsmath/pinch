@@ -129,7 +129,7 @@ The app opens on Colombo 03 and asks for nothing. **Switch area** in the header 
 
 ## Sinhala and Tamil
 
-Share cards show both scripts. On WhatsApp, writing in Sinhala or Tamil (or sending *සිංහල*, *தமிழ்*, *english*) switches the replies; commands such as *watch* stay in English, and deal titles stay as the shop wrote them. Common search words are understood even without an AI key. In the app, the language is picked on the first screen or in Settings. It changes every screen, reminders and voice search; voice works only where the phone's recogniser supports it. Server push alerts and error messages are still English. Have native readers check `app/src/lib/strings.ts` and `server/src/whatsapp/messages.ts`. `npm run check:strings` (in `app/`) fails if a string lacks a translation.
+Share cards show both scripts. On WhatsApp, writing in Sinhala or Tamil (or sending *සිංහල*, *தமிழ்*, *english*) switches the replies; commands such as *watch* stay in English, and deal titles stay as the shop wrote them. Common search words are understood even without an AI key. In the app, the language is picked on the first screen or in Settings. It changes every screen, reminders and voice search; voice works only where the phone's recogniser supports it. Push alerts follow the app's language (`server/src/lib/alertText.ts`); server error messages are still English. Have native readers check `app/src/lib/strings.ts` and `server/src/whatsapp/messages.ts`. `npm run check:strings` (in `app/`) fails if a string lacks a translation.
 
 ## Business dashboard
 
@@ -141,7 +141,7 @@ curl -X POST https://YOUR_DOMAIN/v1/admin/business-link \
   -d '{"store":"Keells"}'
 ```
 
-Check who is asking before you send a link. Shops are matched by name, so two shops with the same name share numbers, and every branch of a chain is counted together. Changing `ADMIN_TOKEN` cancels all links. Views from the web share page and WhatsApp aren't counted yet.
+Check who is asking before you send a link. Shops are matched by name, so two shops with the same name share numbers, and every branch of a chain is counted together. Changing `ADMIN_TOKEN` cancels all links. Opening a shared link in a browser counts as a view (link-preview bots don't); views inside WhatsApp can't be counted.
 
 ## Trust and store requirements
 
@@ -255,6 +255,19 @@ Set up the server and the app together: limits without store keys in the app wou
 | `ADMIN_TOKEN` | empty | Bearer token for `/v1/social/accounts` |
 
 Meta app setup: add the products **Facebook Login for Business**, **Instagram** and **Webhooks**. Set the OAuth redirect to `PUBLIC_URL/v1/social/callback`, the Page webhook to `PUBLIC_URL/v1/social/webhook` (field `feed`), and the deauthorize and data-deletion URLs to the two routes above. Then submit for App Review and Business Verification for the permissions in the table above.
+
+## Store builds
+
+`preview` and `production` builds read their settings from EAS environments, so nothing about your server is committed:
+
+```bash
+cd app
+npx eas-cli env:create --environment production --name EXPO_PUBLIC_API_URL --value https://api.yourdomain.com --visibility plaintext
+```
+
+Add the other `EXPO_PUBLIC_…` values from `app/.env.example` the same way. A build stops if the API address is missing or a placeholder. Listing text, review notes and privacy answers are drafted in [`docs/store-listing.md`](docs/store-listing.md).
+
+Pro's flash-deal alerts: a watched deal ending today or tomorrow reaches Pro phones at once and others an hour after it is found (only while billing is on).
 
 ## Roadmap ideas
 

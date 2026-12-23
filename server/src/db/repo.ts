@@ -86,7 +86,8 @@ export interface Repo {
   // Work queued for the worker
   /** A job with the same key is not queued twice; if it is running, it runs once more afterwards. */
   enqueue(job: Job): Promise<void>;
-  claimJob(): Promise<Job | undefined>;
+  /** Searches go last; `noScans` keeps a worker lane free of them. */
+  claimJob(opts?: { noScans?: boolean }): Promise<Job | undefined>;
   finishJob(key: string, ok: boolean): Promise<void>;
 }
 

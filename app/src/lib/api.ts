@@ -76,7 +76,7 @@ export const api = {
 
   offer: (id: string) => request<Offer>(`/v1/offers/${id}`),
 
-  registerDevice: (id: string, body: { pushToken?: string | null; location?: Geo | null; radiusKm?: number; interests?: Category[] }) =>
+  registerDevice: (id: string, body: { pushToken?: string | null; location?: Geo | null; radiusKm?: number; interests?: Category[]; lang?: 'en' | 'si' | 'ta' }) =>
     request<{ id: string }>(`/v1/devices/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
 
   setWatchlist: (id: string, items: WatchItem[]) =>

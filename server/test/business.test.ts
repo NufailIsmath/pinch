@@ -8,6 +8,7 @@ vi.hoisted(() => {
 
 import { business } from "../src/business/routes.js";
 import { api } from "../src/routes.js";
+import { share } from "../src/share/routes.js";
 import { store } from "../src/store.js";
 import type { Offer, StoreStats } from "../src/types.js";
 
@@ -40,5 +41,11 @@ describe("business dashboard", () => {
     expect((await stats(b!.storeName, q.get("key")!)).status).toBe(401); // another shop's numbers
     expect((await stats(a!.storeName, "wrong")).status).toBe(401);
     expect((await business.request("/business/dashboard")).status).toBe(200);
+
+    // A shared link opened in a browser counts once; the app drawing its preview doesn't.
+    await share.request(`/v1/offers/${a!.id}/share`, { method: "POST" });
+    const open = (ua: string) => share.request(`/o/${a!.id}`, { headers: { "user-agent": ua, "x-forwarded-for": "203.0.113.9" } }, { incoming: { socket: { remoteAddress: "203.0.113.9" } } });
+    for (const ua of ["WhatsApp/2.23 A", "facebookexternalhit/1.1", "Mozilla/5.0", "Mozilla/5.0"]) expect((await open(ua)).status).toBe(200);
+    expect(((await (await stats(q.get("store")!, q.get("key")!)).json()) as StoreStats).totals.view).toBe(3);
   });
 });

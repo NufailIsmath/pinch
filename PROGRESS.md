@@ -24,7 +24,7 @@ Last audit: 2026-12-23.
 |---|---|---|
 | 1.1 Native UI only | PASS | No web views |
 | 1.1 No mock deals in production | PASS | Sample deals only outside production, or with `ALLOW_DEMO_DATA=true` |
-| 1.1 No dead ends / broken links | **FAIL** | `app/eas.json` still says `api.example.com`, so a store build would reach nothing. Needs the domain |
+| 1.1 No dead ends / broken links | PASS | The placeholder address is gone; a store build stops unless `EXPO_PUBLIC_API_URL` is a real HTTPS server (needs your domain) |
 | 1.1 Offline / error states | PASS | Empty and retry states, app-wide error boundary |
 | 1.1 Switch Area / City | PASS | Header selector; starts at Colombo 03 (area centres are approximate) |
 | 1.2 Just-in-time permissions | PASS | Location on "Near me"; mic on voice; notifications once something is watched or saved |
@@ -36,7 +36,7 @@ Last audit: 2026-12-23.
 | 1.4 IAP only, no external payment links | PASS | |
 | 1.4 Paywall disclosures and restore | **FAIL** until set up | Screen is built; prices and periods come from the store, so it needs the RevenueCat products and a sandbox purchase |
 | 1.4 Shop dashboard kept out of the app | PASS | |
-| 1.5 Confirm / report a deal | PASS | On the deal screen, which every card opens (not buttons on the card itself) |
+| 1.5 Confirm / report a deal | PASS | Deal screen, and a "…" button on every card |
 | 1.5 AI label | PASS | Deal screen, with source link and time found |
 | 1.5 WhatsApp fallback | PASS | App, then wa.me, then share sheet |
 
@@ -53,16 +53,26 @@ Last audit: 2026-12-23.
 | 2.3 Secrets stay on the server | PASS | |
 | 2.3 Limits enforced on the server | PASS | A guest's saved deals live only on the phone, so that one limit is enforced there until they sign in |
 
+## Also done
+
+- [x] Flash-deal alerts an hour early for Pro (on the paywall)
+- [x] Push alerts in Sinhala and Tamil; shared-link views counted on the shop dashboard
+- [x] `/delete-account` web page for Google Play; store listing, review notes and privacy answers in `docs/store-listing.md`
+- [x] Android `launchMode` `singleTop`; iOS export-encryption answer set
+- [x] Fixes from an independent review of sign-in and billing: saved deals could be lost on a first sign-in, a restore after account deletion lost Pro, an offline launch signed people out, and seven smaller ones
+- The sign-in prompt for guests was already on the Saved tab
+
 ## Not built
 
-- [ ] "Early flash-deal alerts" for Pro. The paywall does not promise it
-- [ ] Prompting sign-in when a guest saves or watches: guests can do both within Basic limits
+- [ ] Server error messages in Sinhala and Tamil
+- [ ] A cap on how many new area searches one network can start (they cost AI calls; they now run after chats and alerts)
 
 ## Check on devices
 
 - [ ] Apple, Google and email sign-in; delete account
 - [ ] Sandbox purchase, restore, and that the webhook unlocks Pro
-- [ ] Android: RevenueCat recommends `launchMode` `singleTop`; Expo's default is `singleTask`, which can cancel a purchase that leaves the app for bank verification
+- [ ] The "…" feedback sheet on iPhone and Android (checked in the web preview only)
+- [ ] A push alert in each language; a flash deal reaching a Pro and a Basic phone
 - [ ] Apple may object to needing an account before buying (guideline 5.1.1). The rules ask for it; if rejected, allow guest purchase
 
 ## Needs you

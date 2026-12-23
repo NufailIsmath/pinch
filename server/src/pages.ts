@@ -19,7 +19,7 @@ pages.get("/privacy", (c) =>
 <h2>What we keep</h2>
 <ul>
 <li><b>Location:</b> used to find deals near you. Your phone or chat's last location is stored so watchlist alerts work.</li>
-<li><b>Watchlist, preferences and notification token:</b> to send the alerts you asked for.</li>
+<li><b>Watchlist, preferences, app language and notification token:</b> to send the alerts you asked for.</li>
 <li><b>Account (optional):</b> if you sign in with Apple, Google or an email code, your email, name, saved deals and whether you have Pinch Pro.</li>
 <li><b>WhatsApp (optional):</b> if you message us, your number, location and watchlist.</li>
 <li><b>Deal activity:</b> that a deal was viewed, saved or its directions opened, so shops can see totals. Shops never see who.</li>
@@ -53,6 +53,19 @@ pages.get("/terms", (c) =>
 <h2>Pinch Pro</h2>
 <p>Pinch Pro is an optional monthly or annual subscription bought through the App Store or Google Play. The price and period are shown before you pay. It renews automatically unless you cancel at least 24 hours before the period ends; manage or cancel it in your store account settings. Refunds follow the store's rules. Use "Restore purchases" to get it back on a new phone.</p>
 <h2>No warranty</h2><p>Pinch is provided as is. To the extent the law allows, we aren't liable for losses from relying on a listed deal.</p>`,
+    ),
+  ),
+);
+
+/** Google Play asks for a web page that explains how to delete an account. */
+pages.get("/delete-account", (c) =>
+  c.html(
+    doc(
+      "Delete your account",
+      `<h2>In the app</h2><p>Open Pinch, go to <b>Settings</b> and tap <b>Delete account</b>. It takes effect at once.</p>
+<h2>Without the app</h2><p>Write to ${contact()} from the email address on your account and ask for it to be deleted. We do it within 30 days.</p>
+<h2>What is removed</h2><p>Your sign-in record, email, name, saved deals, watchlist, savings and preferences. Anonymous totals shown to shops and your "still on?" answers hold no name or email. Database backups expire on their own.</p>
+<p>A Pinch Pro subscription is not cancelled by deleting the account: cancel it in your App Store or Google Play settings.</p>`,
     ),
   ),
 );

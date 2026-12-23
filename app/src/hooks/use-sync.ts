@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import { api, ApiError } from '@/lib/api';
 import { refreshPlan } from '@/lib/plan';
-import { accessToken, endSession } from '@/lib/session';
+import { endSession, sessionState } from '@/lib/session';
 import { keysOf } from '@/lib/sync-merge';
 import type { AccountData, SyncField } from '@/lib/types';
 import { tr } from '@/lib/i18n';
@@ -44,7 +44,7 @@ async function getPushToken(ask: boolean): Promise<string | null> {
 
 /** Keeps the server in sync with this device: push token, location, preferences, watchlist. */
 export function useServerSync() {
-  const { deviceId, location, radiusKm, interests, watchlist, onboarded } = useApp();
+  const { deviceId, location, radiusKm, interests, watchlist, onboarded, lang } = useApp();
   const accountId = useApp((s) => s.account?.id);
   const token = useRef<string | null>(null);
   const watching = watchlist.length > 0;
@@ -65,10 +65,10 @@ export function useServerSync() {
     if (!onboarded || !sessionReady) return;
     void (async () => {
       token.current ??= await getPushToken(watching);
-      api.registerDevice(deviceId, { pushToken: token.current, location, radiusKm, interests }).catch(() => {});
+      api.registerDevice(deviceId, { pushToken: token.current, location, radiusKm, interests, lang }).catch(() => {});
     })();
     // accountId: re-register on sign-in / sign-out so the server links the phone to the account.
-  }, [deviceId, location, radiusKm, interests, onboarded, sessionReady, accountId, watching]);
+  }, [deviceId, location, radiusKm, interests, lang, onboarded, sessionReady, accountId, watching]);
 
   useEffect(() => {
     if (!onboarded) return;
@@ -89,11 +89,11 @@ export function useServerSync() {
 function useSessionReady() {
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    void accessToken().then((t) => {
+    void sessionState().then((state) => {
       // Signed in on a previous install whose keychain entry is gone (or the reverse).
       const s = useApp.getState();
-      if (!t && s.account) s.setAccount(null);
-      if (t && !s.account) void endSession();
+      if (state === 'out' && s.account) s.setAccount(null);
+      if (state === 'in' && !s.account) void endSession();
       setReady(true);
     });
   }, []);
@@ -115,7 +115,8 @@ const toWire = (s: ReturnType<typeof useApp.getState>, f: SyncField): Partial<Om
 
 /** The session ended on the server (signed out elsewhere, or account deleted). */
 async function dropSession(e: unknown) {
-  if (e instanceof ApiError && e.status === 401) {
+  // A 401 because no token could be fetched says nothing about the session.
+  if (e instanceof ApiError && e.status === 401 && (await sessionState()) !== 'unknown') {
     await endSession();
     useApp.getState().setAccount(null);
   }

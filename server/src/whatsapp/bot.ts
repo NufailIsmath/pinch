@@ -1,3 +1,4 @@
+import { billingEnabled, LIMITS } from "../billing/plan.js";
 import { heuristicIntent, parseIntent } from "../ai/intent.js";
 import { watchMatches } from "../jobs/hunter.js";
 import { localCurrency } from "../lib/currency.js";
@@ -135,7 +136,9 @@ export async function handle(msg: Inbound): Promise<void> {
   if (watch) {
     const item = watchItem(watch[1].trim());
     if (d.watchlist.some((w) => w.label.toLowerCase() === item.label.toLowerCase())) return void (await sendText(to, m.already(item.label)));
-    if (d.watchlist.length >= 20) return void (await sendText(to, m.full));
+    // A chat has no account, so it gets the Basic allowance once Pro is on sale.
+    const max = billingEnabled() ? LIMITS.watches : 20;
+    if (d.watchlist.length >= max) return void (await sendText(to, m.full(max)));
     d = await store.upsertDevice(id, { watchlist: [...d.watchlist, item] });
     const confirm = m.watch(item.label);
     if (!d.location) return void (await askLocation(to, `${confirm}\n\n${m.whereAreYou}`));

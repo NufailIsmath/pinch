@@ -33,9 +33,10 @@ whatsapp.post("/v1/whatsapp/webhook", async (c) => {
     if (value?.metadata?.phone_number_id !== config.whatsapp.phoneNumberId) continue;
     for (const msg of value.messages ?? []) {
       // Meta retries deliveries; the queue ignores one it already has, the counter one already done.
-      if ((await store.count(`wa-seen:${msg.id}`, 86_400_000)) > 1) continue;
+      if (await store.count(`wa-seen:${msg.id}`, 86_400_000, 0)) continue;
       // One chat's messages run in order, so "watch x" then a location can't overtake each other.
       await store.enqueue({ key: `wa:${msg.id}`, kind: "whatsapp", payload: msg, group: `wa:${msg.from}` });
+      await store.count(`wa-seen:${msg.id}`, 86_400_000);
     }
   }
   // Answer straight away; replies are sent as their own requests.

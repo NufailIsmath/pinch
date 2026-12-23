@@ -23,6 +23,7 @@ type DeviceRow = {
   alerts: Device["alerts"];
   notified_offer_ids: string[];
   whatsapp: Device["whatsapp"];
+  lang: Device["lang"];
   updated_at: Date;
 };
 
@@ -53,6 +54,7 @@ const toDevice = (r: DeviceRow): Device => ({
   watchlist: r.watchlist,
   alerts: r.alerts,
   whatsapp: r.whatsapp,
+  lang: r.lang,
   notifiedOfferIds: r.notified_offer_ids,
   updatedAt: r.updated_at.toISOString(),
 });
@@ -129,18 +131,18 @@ export class PgRepo implements Repo {
     const cur = await this.getDevice(id);
     const d = { ...cur, ...patch };
     const [r] = await this.sql<DeviceRow[]>`
-      insert into devices (id, user_id, push_token, location, radius_km, interests, watchlist, alerts, notified_offer_ids, whatsapp, updated_at)
+      insert into devices (id, user_id, push_token, location, radius_km, interests, watchlist, alerts, notified_offer_ids, whatsapp, lang, updated_at)
       values (
         ${id}, ${d.userId ?? null}, ${d.pushToken ?? null}, ${d.location ? this.sql.json(j(d.location)) : null},
         ${d.radiusKm ?? 5}, ${d.interests ?? []}::text[], ${this.sql.json(j(d.watchlist ?? []))},
         ${this.sql.json(j(d.alerts ?? []))}, ${d.notifiedOfferIds ?? []}::text[],
-        ${d.whatsapp ? this.sql.json(j(d.whatsapp)) : null}, now()
+        ${d.whatsapp ? this.sql.json(j(d.whatsapp)) : null}, ${d.lang ?? null}, now()
       )
       on conflict (id) do update set
         user_id = excluded.user_id, push_token = excluded.push_token, location = excluded.location,
         radius_km = excluded.radius_km, interests = excluded.interests, watchlist = excluded.watchlist,
         alerts = excluded.alerts, notified_offer_ids = excluded.notified_offer_ids,
-        whatsapp = excluded.whatsapp, updated_at = now()
+        whatsapp = excluded.whatsapp, lang = excluded.lang, updated_at = now()
       returning *`;
     return toDevice(r);
   }
@@ -468,17 +470,22 @@ export class PgRepo implements Repo {
       on conflict (key) do update set payload = excluded.payload, again = coalesce(jobs.locked_until > now(), false)`;
   }
 
-  async claimJob() {
-    const [r] = await this.sql<{ key: string; kind: Job["kind"]; payload: unknown; grp: string | null }[]>`
+  async claimJob(opts: { noScans?: boolean } = {}) {
+    // One claim at a time, or two lanes could each take a job from the same group.
+    const [r] = await this.sql.begin(async (tx) => {
+      await tx`select pg_advisory_xact_lock(hashtext('pinch-claim-job'))`;
+      return tx<{ key: string; kind: Job["kind"]; payload: unknown; grp: string | null }[]>`
       update jobs set locked_until = now() + interval '5 minutes', attempts = attempts + 1
       where key = (
         select key from jobs j
         where run_after <= now() and (locked_until is null or locked_until < now())
           and (grp is null or not exists (select 1 from jobs o where o.grp = j.grp and o.locked_until >= now()))
-        order by created_at
+          and (${!opts.noScans} or kind <> 'scan')
+        order by (kind = 'scan'), created_at
         for update skip locked
         limit 1)
       returning key, kind, payload, grp`;
+    });
     return r && { key: r.key, kind: r.kind, payload: r.payload, group: r.grp };
   }
 

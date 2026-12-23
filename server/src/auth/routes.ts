@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import { allowedLength, LIMITS as LIMITS_BASIC, unlimited } from "../billing/plan.js";
+import { allowedLength, LIMITS as LIMITS_BASIC } from "../billing/plan.js";
 import { fail } from "../lib/http.js";
 import { queueDeviceCheck } from "../jobs/queue.js";
 import { seal, unseal } from "../social/secrets.js";
@@ -49,9 +49,6 @@ export const publicUser = (u: User) => ({
   data: dataOf(u),
 });
 
-/** "My bank cards" is a Pro feature: a Basic account keeps the cards it already had. */
-const basicPrefs = (u: User, prefs: NonNullable<UserData["prefs"]>) => (unlimited(u) ? prefs : { ...prefs, cards: u.prefs?.cards ?? [] });
-
 /** Re-check watchlists on the user's phones after their watchlist changed. */
 async function recheck(userId: string) {
   for (const d of await store.devicesForUser(userId)) await queueDeviceCheck(d.id);
@@ -87,6 +84,9 @@ auth.delete("/api/account", requireAuth, async (c) => {
       throw fail(502, "We couldn't delete your account just now. Please try again.");
     }
   }
+  // A store subscription outlives the account: remember what was paid for, so a restore can claim it.
+  const paidFor = Date.parse(u.proUntil ?? "") - Date.now();
+  if (paidFor > 0) await store.putTemp(`pro:${u.authId}`, u.proUntil, Math.min(paidFor, 5 * 365 * 86_400_000));
   await store.deleteUser(u.id);
   return c.json({ ok: true });
 });
@@ -114,14 +114,14 @@ auth.post("/v1/me/merge", async (c) => {
   const now = new Date().toISOString();
   const next: Partial<UserData> = {
     watchlist: union(u.watchlist, local.watchlist ?? [], key.watchlist, LIMITS.watchlist),
-    saved: union(u.saved, local.saved ?? [], key.saved, LIMITS.saved).sort((a, b) => b.savedAt.localeCompare(a.savedAt)),
+    saved: union(u.saved, local.saved ?? [], key.saved, LIMITS.saved),
     used: union(u.used, local.used ?? [], key.used, LIMITS.used).sort((a, b) => b.at.localeCompare(a.at)),
     // The account's preferences win; a new account takes the phone's.
-    prefs: u.prefs ?? (local.prefs ? basicPrefs(u, local.prefs) : null),
+    prefs: u.prefs ?? local.prefs ?? null,
   };
   // Basic accounts keep what they had and add only up to the limit.
   next.watchlist = next.watchlist!.slice(0, allowedLength(u, u.watchlist.length, LIMITS_BASIC.watches));
-  next.saved = next.saved!.slice(0, allowedLength(u, u.saved.length, LIMITS_BASIC.savedDeals));
+  next.saved = next.saved!.slice(0, allowedLength(u, u.saved.length, LIMITS_BASIC.savedDeals)).sort((a, b) => b.savedAt.localeCompare(a.savedAt));
   const changedAt = Object.fromEntries(SYNC_FIELDS.map((f) => [f, now]));
   const saved = await store.setUserData(u.id, { ...next, changedAt });
   if ((local.watchlist?.length ?? 0) > 0) await recheck(u.id);
@@ -161,7 +161,7 @@ auth.put("/v1/me/data", async (c) => {
       limited.push(f);
       continue;
     }
-    (patch as Record<string, unknown>)[f] = f === "prefs" && value ? basicPrefs(u, value as NonNullable<UserData["prefs"]>) : value;
+    (patch as Record<string, unknown>)[f] = value;
     accepted[f] = when;
   }
   const saved = Object.keys(accepted).length ? await store.setUserData(u.id, { ...patch, changedAt: accepted }) : u;

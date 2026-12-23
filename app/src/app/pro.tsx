@@ -22,7 +22,7 @@ const WHY: Record<ProReason, string> = {
   cards: 'Choosing your bank cards is part of Pinch Pro.',
 };
 
-const BENEFITS = ['Unlimited AI and voice searches', 'Unlimited saved deals', 'Watch as many shops and products as you like', 'My bank cards: see the offers you can use first'];
+const BENEFITS = ['Unlimited AI and voice searches', 'Unlimited saved deals', 'Watch as many shops and products as you like', 'Flash deals: alerts an hour before everyone else', 'My bank cards: see the offers you can use first'];
 
 /** The paywall. Prices and periods come from the App Store / Play Store. */
 export default function Pro() {

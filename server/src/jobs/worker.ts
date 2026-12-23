@@ -30,8 +30,8 @@ async function run(job: Job) {
 }
 
 /** Do one queued job, if any is due. */
-export async function runNext(): Promise<boolean> {
-  const job = await store.claimJob();
+export async function runNext(opts?: { noScans?: boolean }): Promise<boolean> {
+  const job = await store.claimJob(opts);
   if (!job) return false;
   let ok = true;
   try {
@@ -52,13 +52,14 @@ export async function drainJobs() {
 /** Runs in the worker process only. A few jobs at once, so one slow search doesn't hold up a chat. */
 export function startWorker(lanes = 3, idleMs = 1500) {
   let stopped = false;
-  const lane = async () => {
+  const lane = async (noScans: boolean) => {
     while (!stopped) {
-      const busy = await runNext().catch((e) => (console.warn("[worker]", (e as Error).message), false));
+      const busy = await runNext({ noScans }).catch((e) => (console.warn("[worker]", (e as Error).message), false));
       if (!busy) await new Promise((r) => setTimeout(r, idleMs));
     }
   };
-  for (let i = 0; i < lanes; i++) void lane();
+  // One lane never takes a search, so chats and alerts aren't stuck behind slow ones.
+  for (let i = 0; i < lanes; i++) void lane(i === 0 && lanes > 1);
   console.log("[worker] taking queued jobs");
   return () => {
     stopped = true;

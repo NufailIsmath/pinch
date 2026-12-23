@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
-import { createRemoteJWKSet, decodeProtectedHeader, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from "jose";
+import { createRemoteJWKSet, decodeProtectedHeader, errors, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from "jose";
 import { config } from "../config.js";
+import { fail } from "../lib/http.js";
 import type { AuthProvider } from "../types.js";
 
 /**
@@ -22,8 +23,14 @@ export async function verifyAccessToken(token: string): Promise<Claims | null> {
     ...(config.supabase.url ? { issuer: `${config.supabase.url}/auth/v1` } : {}),
   };
   let payload: JWTPayload;
+  let alg: string | undefined;
   try {
-    if (decodeProtectedHeader(token).alg === "HS256") {
+    alg = decodeProtectedHeader(token).alg;
+  } catch {
+    return null;
+  }
+  try {
+    if (alg === "HS256") {
       if (!config.supabase.jwtSecret) return null;
       ({ payload } = await jwtVerify(token, new TextEncoder().encode(config.supabase.jwtSecret), { ...options, algorithms: ["HS256"] }));
     } else {
@@ -31,7 +38,10 @@ export async function verifyAccessToken(token: string): Promise<Claims | null> {
       jwks ??= createRemoteJWKSet(new URL(`${config.supabase.url}/auth/v1/.well-known/jwks.json`));
       ({ payload } = await jwtVerify(token, jwks, { ...options, algorithms: ["ES256", "RS256"] }));
     }
-  } catch {
+  } catch (e) {
+    // Saying "signed out" here would sign real people out, so say "try again".
+    const unreachable = !(e instanceof errors.JOSEError) || e.code === "ERR_JWKS_TIMEOUT" || e.code === "ERR_JOSE_GENERIC";
+    if (unreachable) throw fail(503, "Sign-in can't be checked just now. Please try again.");
     return null;
   }
   // Anonymous Supabase sessions are not accounts.

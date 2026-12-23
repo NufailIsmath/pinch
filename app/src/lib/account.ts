@@ -22,22 +22,7 @@ export async function finishSignIn() {
     prefs: { radiusKm: s.radiusKm, interests: s.interests, expiryReminders: s.expiryReminders, cards: s.cards },
   });
   useApp.getState().applyRemote(merged, { force: true });
-  keepOnPhone(s.saved, s.watchlist);
   return account;
-}
-
-/**
- * On the Basic plan the account takes only so many saved deals and watches. Signing
- * in must not delete the rest from the phone, so they stay here, unsynced.
- */
-function keepOnPhone(saved: ReturnType<typeof useApp.getState>['saved'], watchlist: ReturnType<typeof useApp.getState>['watchlist']) {
-  const now = useApp.getState();
-  const label = (w: (typeof watchlist)[number]) => `${w.kind}|${w.label.trim().toLowerCase()}`;
-  const have = new Set(now.watchlist.map(label));
-  useApp.setState({
-    saved: { ...saved, ...now.saved },
-    watchlist: [...now.watchlist, ...watchlist.filter((w) => !have.has(label(w)))],
-  });
 }
 
 export async function sendEmailCode(email: string) {

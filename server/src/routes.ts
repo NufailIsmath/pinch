@@ -159,6 +159,7 @@ api.put("/v1/devices/:id", optionalAuth, async (c) => {
       location: GeoSchema.nullable().optional(),
       radiusKm: z.number().min(0.5).max(50).optional(),
       interests: z.array(CategorySchema).max(12).optional(),
+      lang: z.enum(["en", "si", "ta"]).optional(),
     })
     .safeParse(await c.req.json().catch(() => null));
   if (!body.success) throw fail(400, "invalid device payload");

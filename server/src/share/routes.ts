@@ -1,5 +1,8 @@
 import { fail } from "../lib/http.js";
-import { Hono } from "hono";
+import { createHash } from "node:crypto";
+import { Hono, type Context } from "hono";
+import { storeKey, today } from "../business/stats.js";
+import { netHash } from "../lib/net.js";
 import { config } from "../config.js";
 import { endedByCommunity, withCommunity } from "../community.js";
 import { esc, page } from "../lib/html.js";
@@ -20,6 +23,18 @@ export const shareUrl = (id: string) => `${config.publicUrl}/o/${id}`;
 async function lookup(id: string) {
   const offer = (await store.findOffer(id)) ?? (await store.getShare(id));
   return offer && !(await store.hiddenOffers([id])).has(id) ? offer : undefined;
+}
+
+/** Apps that fetch a link to draw its preview are not shoppers. */
+const PREVIEW_BOTS = /bot|crawl|spider|facebookexternalhit|whatsapp\/|preview|curl|wget/i;
+
+/** A shared link opened in a browser counts once a day in the shop's totals. */
+async function countView(c: Context, offer: Offer) {
+  const net = netHash(c);
+  if (!net || PREVIEW_BOTS.test(c.req.header("user-agent") ?? "")) return;
+  const day = today();
+  const actor = createHash("sha256").update(`${day}:web:${net}`).digest("base64url").slice(0, 22);
+  await store.addEvent({ offerId: offer.id, kind: "view", actor, day, store: storeKey(offer.storeName), title: offer.title });
 }
 
 /** Keep a copy and return the link plus ready-made text for the message. */
@@ -44,6 +59,7 @@ share.get(`/o/:id${ID}`, async (c) => {
   if (!found) {
     return c.html(page("Deal not found", `<h1>This deal is gone<i>.</i></h1><p>It may have ended or been removed by the store.</p>`), 404);
   }
+  await countView(c, found);
   const [offer] = (await withCommunity([found], { keepEnded: true })) as [Offer];
   const ended = (daysLeftOf(offer) ?? 0) < 0 || endedByCommunity(offer.community);
   const ends = endsLabel(offer);

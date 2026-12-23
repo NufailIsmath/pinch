@@ -11,6 +11,7 @@ import { auth } from "../src/auth/routes.js";
 import { billing } from "../src/billing/routes.js";
 import { api } from "../src/routes.js";
 import { store } from "../src/store.js";
+import type { Offer } from "../src/types.js";
 
 beforeAll(() => store.init());
 
@@ -41,14 +42,14 @@ describe("Basic limits", () => {
     expect((await store.getDevice("watch-device"))?.watchlist).toHaveLength(1);
   });
 
-  it("does not grow a Basic account past the limits, and keeps bank cards for Pro", async () => {
+  it("does not grow a Basic account past the limits", async () => {
     const h = { "x-dev-user-id": "basic" };
     const saved = Array.from({ length: 6 }, (_, i) => ({ savedAt: "2026-12-01T00:00:00.000Z", offer: offer(`s${i}`) }));
     const at = new Date().toISOString();
     const res = await (await send(auth, "/v1/me/data", "PUT", { saved, prefs: { radiusKm: 5, interests: [], expiryReminders: true, cards: ["HNB"] }, changedAt: { saved: at, prefs: at } }, h)).json();
     expect(res.limited).toEqual(["saved"]);
     expect(res.saved).toEqual([]);
-    expect(res.prefs.cards).toEqual([]);
+    expect(res.prefs.cards).toEqual(["HNB"]); // using cards is what Pro unlocks
     const merged = await (await send(auth, "/v1/me/merge", "POST", { saved }, h)).json();
     expect(merged.saved).toHaveLength(5);
   });
@@ -93,3 +94,66 @@ function offer(id: string) {
     distanceKm: null, tags: [], foundAt: "2026-12-01T00:00:00.000Z", score: 1,
   };
 }
+
+describe("flash deals", () => {
+  it("reach Pro first and everyone else an hour later, in the phone's language", async () => {
+    const { checkDevice, isFlash } = await import("../src/jobs/hunter.js");
+    const soon = new Date(Date.now() + 3_600_000).toISOString().slice(0, 10);
+    expect(isFlash({ ...offer("x"), validUntil: soon } as Offer)).toBe(true);
+    expect(isFlash({ ...offer("x"), validUntil: "2099-01-01" } as Offer)).toBe(false);
+    expect(isFlash(offer("x") as Offer)).toBe(false);
+
+    const flash = { ...offer("flash-1"), validUntil: soon, foundAt: new Date().toISOString(), lat: loc.lat, lng: loc.lng } as Offer;
+    const { cellKey } = await import("../src/lib/geo.js");
+    await store.setScan(cellKey(loc), "groceries", [flash]);
+    const watching = { location: loc, interests: ["groceries" as const], watchlist: [{ id: "w", kind: "store" as const, label: "Shop" }], lang: "si" as const };
+
+    const basic = await store.upsertDevice("flash-basic", watching);
+    expect(await checkDevice(basic)).toEqual([]);
+
+    await me("flash-pro");
+    const user = await me("flash-pro");
+    await store.setPro(user.authId, new Date(Date.now() + 86_400_000).toISOString(), 1);
+    const pro = await store.upsertDevice("flash-pro-phone", { ...watching, userId: user.id });
+    await store.setUserData(user.id, { watchlist: watching.watchlist });
+    const alerts = await checkDevice(pro);
+    expect(alerts.map((a) => a.offerId)).toContain("flash-1");
+    expect(alerts.find((a) => a.offerId === "flash-1")!.title).toBe("Shop හි 10% OFF");
+
+    // An hour on, Basic gets it too.
+    vi.setSystemTime(Date.now() + 3_700_000);
+    const later = await checkDevice((await store.getDevice("flash-basic"))!);
+    expect(later.map((a) => a.offerId)).toContain("flash-1");
+    vi.useRealTimers();
+  });
+});
+
+describe("what a review found", () => {
+  it("never drops the account's own saved deals when a phone merges over the limit", async () => {
+    const save = (id: string, savedAt: string) => ({ offer: offer(id), savedAt });
+    const merge = (saved: unknown[]) => send(auth, "/v1/me/merge", "POST", { saved }, { "x-dev-user-id": "merger" });
+    await merge([1, 2, 3, 4, 5].map((n) => save(`old-${n}`, "2026-01-01T00:00:00.000Z")));
+    const data = (await (await merge([save("new-1", "2026-06-01T00:00:00.000Z")])).json()) as { saved: { offer: { id: string } }[] };
+    expect(data.saved.map((s) => s.offer.id).sort()).toEqual(["old-1", "old-2", "old-3", "old-4", "old-5"]);
+  });
+
+  it("gives a restored purchase back after the account was deleted", async () => {
+    const h = { "x-dev-user-id": "leaver" };
+    const old = (await me("leaver")).authId as string;
+    const until = new Date(Date.now() + 30 * 86_400_000).toISOString();
+    await store.setPro(old, until, 1);
+    expect((await send(auth, "/api/account", "DELETE", undefined, h)).status).toBe(200);
+    const next = (await me("comeback")).authId as string;
+    await hook({ type: "TRANSFER", event_timestamp_ms: Date.now(), transferred_from: [old], transferred_to: [next] });
+    expect((await me("comeback"), await plan({ "x-dev-user-id": "comeback" })).pro).toBe(true);
+  });
+
+  it("runs searches after everything else and keeps one lane clear of them", async () => {
+    while (await store.claimJob());
+    await store.enqueue({ key: "scan:z", kind: "scan", payload: {} });
+    await store.enqueue({ key: "device:z", kind: "device", payload: {} });
+    expect((await store.claimJob())?.key).toBe("device:z");
+    expect(await store.claimJob({ noScans: true })).toBeUndefined();
+    expect((await store.claimJob())?.key).toBe("scan:z");
+  });
+});

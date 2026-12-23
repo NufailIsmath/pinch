@@ -18,7 +18,7 @@ type Messages = {
   notWatching: (label: string) => string;
   unwatched: (label: string) => string;
   already: (label: string) => string;
-  full: string;
+  full: (max: number) => string;
   watch: (label: string) => string;
   onNow: string;
   yourCard: (banks: string) => string;
@@ -53,7 +53,7 @@ export const MESSAGES: Record<Lang, Messages> = {
     notWatching: (x) => `You weren't watching "${x}". Send *list* to see what you are.`,
     unwatched: (x) => `Stopped watching ${x}.`,
     already: (x) => `You're already watching ${x}.`,
-    full: "That's the most I can watch (20). Remove one with *unwatch* first.",
+    full: (n) => `That's the most I can watch (${n}). Remove one with *unwatch* first.`,
     watch: (x) => `Watching *${x}*. I'll message you about new deals. Reply STOP to end.`,
     onNow: "On right now:",
     yourCard: (b) => `your ${b} card`,
@@ -85,7 +85,7 @@ export const MESSAGES: Record<Lang, Messages> = {
     notWatching: (x) => `"${x}" ලැයිස්තුවේ නැත. බැලීමට *list* එවන්න.`,
     unwatched: (x) => `${x} නිරීක්ෂණය නැවැත්තුවා.`,
     already: (x) => `${x} දැනටමත් ලැයිස්තුවේ ඇත.`,
-    full: "උපරිමය 20 යි. මුලින් *unwatch* මගින් එකක් ඉවත් කරන්න.",
+    full: (n) => `උපරිමය ${n} යි. මුලින් *unwatch* මගින් එකක් ඉවත් කරන්න.`,
     watch: (x) => `*${x}* නිරීක්ෂණය කරනවා. අලුත් දීමනා ආ විට දන්වන්නම්. නවත්වන්න STOP එවන්න.`,
     onNow: "දැනට ඇති දීමනා:",
     yourCard: (b) => `ඔබේ ${b} කාඩ්පතට`,
@@ -117,7 +117,7 @@ export const MESSAGES: Record<Lang, Messages> = {
     notWatching: (x) => `"${x}" பட்டியலில் இல்லை. பார்க்க *list* அனுப்புங்கள்.`,
     unwatched: (x) => `${x} கவனிப்பு நிறுத்தப்பட்டது.`,
     already: (x) => `${x} ஏற்கனவே பட்டியலில் உள்ளது.`,
-    full: "அதிகபட்சம் 20. முதலில் *unwatch* மூலம் ஒன்றை நீக்குங்கள்.",
+    full: (n) => `அதிகபட்சம் ${n}. முதலில் *unwatch* மூலம் ஒன்றை நீக்குங்கள்.`,
     watch: (x) => `*${x}* கவனிக்கிறேன். புதிய சலுகை வந்ததும் சொல்கிறேன். நிறுத்த STOP அனுப்புங்கள்.`,
     onNow: "இப்போது உள்ள சலுகைகள்:",
     yourCard: (b) => `உங்கள் ${b} அட்டைக்கு`,
