@@ -26,10 +26,11 @@ app.route("/", whatsapp);
 app.route("/", pages);
 
 await store.init();
+if (!config.aiEnabled && !config.demoData) console.warn("[offers] no AI key: web discovery is off, so only shops' connected posts will show. Set GEMINI_API_KEY or ANTHROPIC_API_KEY.");
 console.log(`[db] ${store.kind === "postgres" ? "Postgres" : `local file in ${config.dataDir}`}`);
 
 const server = serve({ fetch: app.fetch, port: config.port, hostname: "0.0.0.0" }, (info) => {
-  console.log(`Pinch API on http://localhost:${info.port} (${config.aiEnabled ? `live discovery via ${config.aiProvider === "gemini" ? `Gemini (${config.gemini.model})` : `Claude (${config.model})`}` : "demo mode — set GEMINI_API_KEY or ANTHROPIC_API_KEY for live discovery"})`);
+  console.log(`Pinch API on http://localhost:${info.port} (${config.aiEnabled ? `live discovery via ${config.aiProvider === "gemini" ? `Gemini (${config.gemini.model})` : `Claude (${config.model})`}` : config.demoData ? "demo mode — set GEMINI_API_KEY or ANTHROPIC_API_KEY for live discovery" : "no AI key"})`);
 });
 // With several copies of the server, exactly one should run the scheduled jobs.
 if (process.env.RUN_JOBS !== "false") startHunter();

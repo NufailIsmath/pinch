@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { FlatList, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
+import { AreaButton } from '@/components/area-button';
 import { AssistantBar } from '@/components/assistant-bar';
 import { CategoryChips } from '@/components/chips';
 import { Icon } from '@/components/icon';
@@ -47,7 +48,7 @@ function Rows({ offers }: { offers: Offer[] }) {
 
 export default function Discover() {
   const t = useTheme();
-  const { location, status, locate } = useLocation();
+  const { location } = useLocation();
   const interests = useApp((s) => s.interests);
   const radiusKm = useApp((s) => s.radiusKm);
   const [cat, setCat] = useState<Category | 'all'>('all');
@@ -72,19 +73,12 @@ export default function Discover() {
     return { top, ending, closest };
   }, [offers]);
 
-  const place = location?.city ?? (tr(status === 'locating' ? 'Locating…' : 'Current location'));
 
   return (
     <Screen refreshing={loading && offers.length > 0} onRefresh={reload}>
       <View style={{ paddingHorizontal: 20, flexDirection: 'row', alignItems: 'flex-start' }}>
         <View style={{ flex: 1, gap: 2 }}>
-          <Tap onPress={locate} scaleTo={0.97} style={{ alignSelf: 'flex-start' }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              <Icon ios="location.fill" android="near_me" size={12} color={t.textSecondary} />
-              <Text variant="caption" tone="secondary">{place} · {tr('{n} km', { n: radiusKm })}</Text>
-              <Icon ios="chevron.down" android="expand_more" size={11} color={t.textSecondary} />
-            </View>
-          </Tap>
+          <AreaButton />
           <Text variant="hero">{greeting()}</Text>
         </View>
         <Tap onPress={() => router.push('/settings')} accessibilityLabel={tr('Settings')}>
@@ -104,9 +98,7 @@ export default function Discover() {
         </View>
       ) : null}
 
-      {status === 'denied' && !location ? (
-        <EmptyState icon={{ sf: 'location', md: 'location_on' }} title={tr('Where should Pinch look?')} body={tr('Allow location so Pinch can find deals around you automatically.')} action={tr('Enable location')} onAction={locate} />
-      ) : loading && offers.length === 0 ? (
+      {loading && offers.length === 0 ? (
         <View style={{ paddingHorizontal: 20, gap: 14 }}>
           <Skeleton height={200} />
           <Skeleton />

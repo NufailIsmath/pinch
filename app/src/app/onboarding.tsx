@@ -1,5 +1,4 @@
 import { tr } from '@/lib/i18n';
-import * as Location from 'expo-location';
 import type { AndroidSymbol, SFSymbol } from 'expo-symbols';
 import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
@@ -30,8 +29,7 @@ export default function Onboarding() {
   const setLang = useApp((s) => s.setLang);
   const [picked, setPicked] = useState<Category[]>(['restaurants', 'groceries', 'cafes']);
 
-  const finish = async () => {
-    await Location.requestForegroundPermissionsAsync().catch(() => null);
+  const finish = () => {
     complete(picked);
   };
 
@@ -85,8 +83,8 @@ export default function Onboarding() {
 
         <View style={{ flex: 1 }} />
         <View style={{ gap: 12 }}>
-          <Button block label={tr(step === 0 ? 'Continue' : 'Start finding deals')} disabled={step === 1 && !picked.length} onPress={() => (step === 0 ? setStep(1) : void finish())} />
-          {step === 1 ? <Text variant="caption" tone="tertiary" style={{ textAlign: 'center' }}>{tr('Next, allow location so Pinch can look around you.')}</Text> : null}
+          <Button block label={tr(step === 0 ? 'Continue' : 'Start finding deals')} disabled={step === 1 && !picked.length} onPress={() => (step === 0 ? setStep(1) : finish())} />
+          {step === 1 ? <Text variant="caption" tone="tertiary" style={{ textAlign: 'center' }}>{tr('No permissions needed to start. Switch area or use your location any time.')}</Text> : null}
         </View>
       </ScrollView>
     </View>

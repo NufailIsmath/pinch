@@ -1,6 +1,9 @@
 import { tr } from '@/lib/i18n';
+import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
+import { AreaButton } from '@/components/area-button';
+import { Button } from '@/components/button';
 import { OfferRow } from '@/components/offer-card';
 import { Screen } from '@/components/screen';
 import { Segmented } from '@/components/segmented';
@@ -16,7 +19,7 @@ type Sort = 'closest' | 'savings' | 'ending';
 const ALL = CATEGORIES.filter((c) => c !== 'other');
 
 export default function Nearby() {
-  const { location, locate } = useLocation();
+  const { location, status, locateMe } = useLocation();
   const radiusKm = useApp((s) => s.radiusKm);
   const [sort, setSort] = useState<Sort>('closest');
   const { offers, loading, error, reload } = useFeed(location, ALL, radiusKm);
@@ -32,9 +35,15 @@ export default function Nearby() {
   return (
     <Screen refreshing={loading && offers.length > 0} onRefresh={reload}>
       <View style={{ paddingHorizontal: 20, gap: 2 }}>
+        <AreaButton />
         <Text variant="hero">{tr('Nearby')}</Text>
-        <Text tone="secondary">{offers.length ? tr('{n} deals within {km} km', { n: offers.length, km: radiusKm }) : tr('Deals within {km} km', { km: radiusKm })}{location?.city ? ` · ${location.city}` : ''}</Text>
+        <Text tone="secondary">{offers.length ? tr('{n} deals within {km} km', { n: offers.length, km: radiusKm }) : tr('Deals within {km} km', { km: radiusKm })}</Text>
       </View>
+      {location.manual ? (
+        <View style={{ paddingHorizontal: 20 }}>
+          <Button kind="secondary" icon={{ sf: 'location.fill', md: 'near_me' }} label={tr(status === 'locating' ? 'Locating…' : 'Near me')} onPress={() => void locateMe().then((ok) => ok || router.push('/area'))} />
+        </View>
+      ) : null}
       <Segmented<Sort>
         value={sort}
         onChange={setSort}
@@ -44,9 +53,7 @@ export default function Nearby() {
           { value: 'ending', label: tr('Ending soon') },
         ]}
       />
-      {!location ? (
-        <EmptyState icon={{ sf: 'location', md: 'location_on' }} title={tr('Location needed')} body={tr('Pinch needs your location to find deals around you.')} action={tr('Enable location')} onAction={locate} />
-      ) : loading && !offers.length ? (
+      {loading && !offers.length ? (
         <View style={{ paddingHorizontal: 20, gap: 14 }}>{[0, 1, 2, 3].map((i) => <Skeleton key={i} />)}</View>
       ) : error && !offers.length ? (
         <EmptyState icon={{ sf: 'wifi.slash', md: 'wifi_off' }} title={tr("Can't reach Pinch")} body={error} action={tr('Try again')} onAction={reload} />

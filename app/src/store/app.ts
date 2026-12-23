@@ -1,3 +1,4 @@
+import { DEFAULT_AREA } from '@/lib/areas';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
@@ -12,7 +13,7 @@ type State = {
   onboarded: boolean;
   radiusKm: number;
   interests: Category[];
-  location: Geo | null;
+  location: Geo;
   saved: Record<string, Saved>;
   watchlist: WatchItem[];
   recentQueries: string[];
@@ -77,7 +78,7 @@ export const useApp = create<State>()(
       onboarded: false,
       radiusKm: 5,
       interests: ['restaurants', 'groceries', 'cafes'],
-      location: null,
+      location: DEFAULT_AREA,
       saved: {},
       watchlist: [],
       recentQueries: [],
@@ -201,7 +202,16 @@ export const useApp = create<State>()(
           };
         }),
     }),
-    { name: 'pinch-app', storage: createJSONStorage(() => AsyncStorage), version: 2, migrate: (old) => ({ cards: [], votes: {}, changedAt: {}, dirty: [], remoteAt: {}, base: {}, account: null, lastSyncedAt: null, ...(old as object) }) as unknown as State },
+    {
+      name: 'pinch-app',
+      storage: createJSONStorage(() => AsyncStorage),
+      version: 3,
+      migrate: (old) => {
+        const state = { cards: [], votes: {}, changedAt: {}, dirty: [], remoteAt: {}, base: {}, account: null, lastSyncedAt: null, ...(old as object) } as unknown as State;
+        state.location ??= DEFAULT_AREA;
+        return state;
+      },
+    },
   ),
 );
 

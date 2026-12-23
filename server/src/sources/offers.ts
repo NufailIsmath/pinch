@@ -1,4 +1,5 @@
 import { discoverOffers, type RawOffer } from "../ai/discover.js";
+import { cardKey } from "../lib/cards.js";
 import { config } from "../config.js";
 import { localCurrency } from "../lib/currency.js";
 import { normaliseHours } from "../lib/hours.js";
@@ -29,6 +30,7 @@ export function normalise(raw: RawOffer, origin: Geo, sourceAccount: string | nu
     promoCode: raw.promo_code,
     conditions: raw.conditions,
     cards: [...new Set((raw.cards ?? []).map((x) => x.trim()).filter(Boolean))].slice(0, 6),
+    cardIds: [...new Set((raw.cards ?? []).map(cardKey).filter(Boolean))].slice(0, 6),
     validUntil: raw.valid_until,
     sourceUrl: raw.source_url,
     sourceType: raw.source_type,
@@ -83,7 +85,9 @@ async function refresh(geo: Geo, category: Category, radiusKm: number, keywords?
   const job = (async () => {
     const raw = config.aiEnabled
       ? await discoverOffers({ geo, category, radiusKm, keywords })
-      : demoOffers(geo, category, radiusKm);
+      : config.demoData
+        ? demoOffers(geo, category, radiusKm)
+        : [];
     const offers = dedupe(raw.map((r) => normalise(r, geo))).filter((o) => !isExpired(o));
     await learnAccounts(raw, category).catch((e) => console.warn("[offers] could not follow accounts", e));
     if (!keywords?.length) {

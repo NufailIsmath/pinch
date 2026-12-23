@@ -7,7 +7,7 @@ export type Category = (typeof CATEGORIES)[number];
 
 export type SourceType = 'website' | 'instagram' | 'facebook' | 'tiktok' | 'x' | 'deal_site' | 'flyer' | 'app' | 'other';
 
-export type Geo = { lat: number; lng: number; city?: string; region?: string; country?: string; countryCode?: string; currency?: string; timezone?: string };
+export type Geo = { lat: number; lng: number; city?: string; region?: string; country?: string; countryCode?: string; currency?: string; timezone?: string; /** Picked from the area list rather than GPS. */ manual?: boolean };
 
 export type Offer = {
   id: string;

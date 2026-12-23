@@ -72,6 +72,8 @@ export const OfferSchema = z.object({
   conditions: z.string().nullable(),
   /** Banks or cards the deal is limited to, e.g. ["HNB"]. Empty or absent: anyone can use it. */
   cards: z.array(z.string()).optional(),
+  /** The same banks as normalised ids: "hnb", "commercial_bank"… */
+  cardIds: z.array(z.string()).optional(),
   validUntil: z.string().nullable(), // ISO date (YYYY-MM-DD)
   sourceUrl: z.string(),
   sourceType: SourceTypeSchema,

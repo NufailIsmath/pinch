@@ -20,7 +20,8 @@ Notifications.setNotificationHandler({
   }),
 });
 
-async function getPushToken(): Promise<string | null> {
+/** Asks for notification permission only when `ask` is true: someone is watching for deals. */
+async function getPushToken(ask: boolean): Promise<string | null> {
   if (!Device.isDevice) return null;
   try {
     if (Platform.OS === 'android') {
@@ -30,7 +31,7 @@ async function getPushToken(): Promise<string | null> {
       });
     }
     let { granted } = await Notifications.getPermissionsAsync();
-    if (!granted) granted = (await Notifications.requestPermissionsAsync()).granted;
+    if (!granted && ask) granted = (await Notifications.requestPermissionsAsync()).granted;
     if (!granted) return null;
     const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
     if (!projectId) return null; // run `eas init` to enable remote push
@@ -45,17 +46,18 @@ export function useServerSync() {
   const { deviceId, location, radiusKm, interests, watchlist, onboarded } = useApp();
   const accountId = useApp((s) => s.account?.id);
   const token = useRef<string | null>(null);
+  const watching = watchlist.length > 0;
   const sessionReady = useSessionReady();
   useAccountSync(sessionReady);
 
   useEffect(() => {
     if (!onboarded || !sessionReady) return;
     void (async () => {
-      token.current ??= await getPushToken();
+      token.current ??= await getPushToken(watching);
       api.registerDevice(deviceId, { pushToken: token.current, location, radiusKm, interests }).catch(() => {});
     })();
     // accountId: re-register on sign-in / sign-out so the server links the phone to the account.
-  }, [deviceId, location, radiusKm, interests, onboarded, sessionReady, accountId]);
+  }, [deviceId, location, radiusKm, interests, onboarded, sessionReady, accountId, watching]);
 
   useEffect(() => {
     if (!onboarded) return;

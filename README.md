@@ -121,6 +121,10 @@ Setup, in [Meta for Developers](https://developers.facebook.com/):
 
 Many deals need a particular bank's card. Pinch records which (from web search, shops' posts, or demo data), and shoppers pick their banks in Settings or by sending *card HNB* on WhatsApp. Deals for a card they hold are labelled "With your HNB card" and listed first; others say which card is needed. Only the bank name is stored, never card numbers. The bank choices are preset for Sri Lanka and India; elsewhere they are Visa, Mastercard and American Express.
 
+## Areas and permissions
+
+The app opens on Colombo 03 and asks for nothing. **Switch area** in the header lists Colombo 01–15, Kandy, Galle and Negombo; location is requested only on **Near me** or **Use my current location**. Engineering and store rules are in `CLAUDE.md`, and their status in `PROGRESS.md`.
+
 ## Sinhala and Tamil
 
 Share cards show both scripts. On WhatsApp, writing in Sinhala or Tamil (or sending *සිංහල*, *தமிழ்*, *english*) switches the replies; commands such as *watch* stay in English, and deal titles stay as the shop wrote them. Common search words are understood even without an AI key. In the app, the language is picked on the first screen or in Settings. It changes every screen, reminders and voice search; voice works only where the phone's recogniser supports it. Server push alerts and error messages are still English. Have native readers check `app/src/lib/strings.ts` and `server/src/whatsapp/messages.ts`. `npm run check:strings` (in `app/`) fails if a string lacks a translation.

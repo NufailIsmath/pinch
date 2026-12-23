@@ -23,7 +23,7 @@ import { Text } from '@/components/text';
 import { api } from '@/lib/api';
 import { usesCard } from '@/lib/cards';
 import { endedByCommunity } from '@/lib/community';
-import { daysLeft, distance, expiryLabel, money } from '@/lib/format';
+import { daysLeft, distance, expiryLabel, money, timeAgo } from '@/lib/format';
 import { openStatus, weekRows } from '@/lib/hours';
 import { cachedOffer } from '@/lib/offer-cache';
 import type { Offer } from '@/lib/types';
@@ -165,8 +165,15 @@ export default function OfferDetail() {
     await Share.share({ message: await shareText() });
   };
   const sendOnWhatsApp = async () => {
-    // wa.me opens the WhatsApp app when installed, WhatsApp Web otherwise; no URL-scheme setup needed.
-    await Linking.openURL(`https://wa.me/?text=${encodeURIComponent(await shareText())}`);
+    const message = await shareText();
+    const text = encodeURIComponent(message);
+    // The app if it's installed, else the wa.me web link, else the phone's own share sheet (iPads).
+    try {
+      if (await Linking.canOpenURL('whatsapp://send')) return void (await Linking.openURL(`whatsapp://send?text=${text}`));
+      await Linking.openURL(`https://wa.me/?text=${text}`);
+    } catch {
+      await Share.share({ message }).catch(() => {});
+    }
   };
   const useDeal = () => {
     markUsed(offer);
@@ -261,7 +268,7 @@ export default function OfferDetail() {
           />
           <InfoRow icon={{ sf: 'paperplane', md: 'send' }} label={tr('Send on WhatsApp')} onPress={() => void sendOnWhatsApp()} last />
           {offer.conditions ? <Text variant="caption" tone="tertiary" style={{ marginTop: 16, lineHeight: 18 }}>{offer.conditions}</Text> : null}
-          <Text variant="caption" tone="tertiary" style={{ marginTop: 8 }}>{tr('Found automatically. Check the terms with the store.')}</Text>
+          <Text variant="caption" tone="tertiary" style={{ marginTop: 8 }}>{tr('AI-summarized from public posts—verify terms in store')} · {tr('Found {time}', { time: timeAgo(offer.foundAt) })}</Text>
           <View style={{ marginTop: 14 }}>
             <ReportDeal offerId={offer.id} />
           </View>

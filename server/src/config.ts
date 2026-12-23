@@ -27,6 +27,8 @@ export const config = {
   aiProvider: aiProvider(),
   /** When no AI key is configured the server serves realistic demo offers. */
   aiEnabled: aiProvider() !== null,
+  /** Made-up sample deals, for development only: production shows real deals or none. */
+  demoData: aiProvider() === null && (process.env.NODE_ENV !== "production" || process.env.ALLOW_DEMO_DATA === "true"),
   model: process.env.AI_MODEL ?? "claude-opus-5-5",
   gemini: {
     apiKey: process.env.GEMINI_API_KEY ?? process.env.GOOGLE_API_KEY ?? "",
