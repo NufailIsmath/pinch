@@ -209,7 +209,14 @@ For laptop testing without Supabase, run the server with `NODE_ENV=development` 
 
 Limits apply only once the server has `REVENUECAT_WEBHOOK_SECRET`; without a way to buy Pro, nobody is limited. Guests get Basic limits. Buying needs an account, so Pro follows the person. To set it up:
 
-1. In App Store Connect and Play Console, create a monthly and an annual subscription and set prices.
+1. In App Store Connect and Play Console, create these two subscriptions. The app shows whatever price the store returns, so prices can change without an app update.
+
+   | Product id | Period | App Store (USD) | Google Play (LKR) |
+   |---|---|---|---|
+   | `pinch_pro_monthly` | 1 month | 1.49 | 449 |
+   | `pinch_pro_annual` | 1 year | 12.99 | 3,990 |
+
+   Annual is about a quarter cheaper than twelve months. For comparison, Spotify Premium Individual in Sri Lanka was LKR 749 a month in December 2026. Sri Lankan App Store accounts appear to be billed in US dollars (from user reports; check the price preview in App Store Connect). Join Apple's Small Business Program for the 15% commission. No free trial: the paywall doesn't describe one.
 2. In RevenueCat, add them to the current offering (as the *Monthly* and *Annual* packages) with an entitlement called `pro`.
 3. Add a webhook to `PUBLIC_URL/v1/webhooks/revenuecat` with the Authorization header set to your `REVENUECAT_WEBHOOK_SECRET`.
 4. Build the app with `EXPO_PUBLIC_REVENUECAT_IOS_KEY` and `EXPO_PUBLIC_REVENUECAT_ANDROID_KEY`.

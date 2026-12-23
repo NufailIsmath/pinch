@@ -68,6 +68,6 @@ Last audit: 2026-12-23.
 ## Needs you
 
 - Supabase project: URL, anon key, service role key, JWT secret; Apple, Google and email code set up (steps in `README.md`)
-- RevenueCat project and keys; monthly and annual Pro products and prices in App Store Connect and Play Console
+- RevenueCat project and keys; monthly and annual Pro products in App Store Connect and Play Console, at the prices in `README.md`
 - Domain name, AI key, Apple and Google developer accounts, a real iPhone and Android phone
 - Native Sinhala and Tamil readers (new sign-in and paywall wording included)
