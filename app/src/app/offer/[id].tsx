@@ -1,3 +1,4 @@
+import { tr } from '@/lib/i18n';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -61,14 +62,14 @@ function HoursRow({ hours }: { hours: string[] }) {
   const tone = status.closingSoon ? 'accent' : status.open ? 'primary' : 'secondary';
   return (
     <View style={{ borderBottomWidth: 0.5, borderBottomColor: t.hairline }}>
-      <Tap onPress={() => setExpanded((v) => !v)} scaleTo={0.99} accessibilityRole="button" accessibilityState={{ expanded }} accessibilityLabel={`Opening hours. ${status.label}`}>
+      <Tap onPress={() => setExpanded((v) => !v)} scaleTo={0.99} accessibilityRole="button" accessibilityState={{ expanded }} accessibilityLabel={tr('Opening hours. {status}', { status: status.label })}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 }}>
           <Icon ios="storefront" android="storefront" size={18} color={t.textSecondary} />
           <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             {status.open ? <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: status.closingSoon ? t.accent : t.ink }} /> : null}
             <Text tone={tone} style={status.open ? { fontWeight: '600' } : undefined}>{status.label}</Text>
           </View>
-          <Text tone="secondary">Hours</Text>
+          <Text tone="secondary">{tr('Hours')}</Text>
           <Icon ios={expanded ? 'chevron.up' : 'chevron.down'} android={expanded ? 'expand_less' : 'expand_more'} size={13} color={t.textTertiary} />
         </View>
       </Tap>
@@ -123,7 +124,7 @@ export default function OfferDetail() {
       <View style={{ flex: 1, justifyContent: 'center', paddingTop: insets.top }}>
         <Backdrop />
         {failed ? (
-          <EmptyState icon={{ sf: 'clock.badge.xmark', md: 'event_busy' }} title="This deal has ended" body="It may have expired or been removed by the store." action="Go back" onAction={back} />
+          <EmptyState icon={{ sf: 'clock.badge.xmark', md: 'event_busy' }} title={tr('This deal has ended')} body={tr('It may have expired or been removed by the store.')} action={tr('Go back')} onAction={back} />
         ) : (
           <ActivityIndicator color={t.textSecondary} />
         )}
@@ -185,10 +186,10 @@ export default function OfferDetail() {
           {ended ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 }}>
               <Icon ios="exclamationmark.circle.fill" android="error" size={16} color={t.accent} />
-              <Text variant="caption" tone="accent" style={{ fontWeight: '600' }}>Shoppers say this deal has ended</Text>
+              <Text variant="caption" tone="accent" style={{ fontWeight: '600' }}>{tr('Shoppers say this deal has ended')}</Text>
             </View>
           ) : null}
-          <Text variant="overline" tone="tertiary">{meta.label} · {offer.storeName}</Text>
+          <Text variant="overline" tone="tertiary">{tr(meta.label)} · {offer.storeName}</Text>
           <Text variant="hero" style={{ fontSize: 28, lineHeight: 33 }}>{offer.title}</Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4 }}>
             {offer.imageUrl ? <DealBadge text={offer.discountText} /> : null}
@@ -200,13 +201,13 @@ export default function OfferDetail() {
 
         {offer.promoCode ? (
           <View style={{ paddingHorizontal: 20, marginBottom: 8 }}>
-            <Tap onPress={copy} scaleTo={0.98} accessibilityLabel={`Copy promo code ${offer.promoCode}`}>
+            <Tap onPress={copy} scaleTo={0.98} accessibilityLabel={tr('Copy promo code {code}', { code: offer.promoCode })}>
               <View style={{ flexDirection: 'row', alignItems: 'center', padding: 16, borderRadius: radius.md, borderWidth: 1, borderStyle: 'dashed', borderColor: t.accent, backgroundColor: t.accentSoft }}>
                 <View style={{ flex: 1 }}>
-                  <Text variant="caption" tone="secondary">Promo code</Text>
+                  <Text variant="caption" tone="secondary">{tr('Promo code')}</Text>
                   <Text variant="title" style={{ letterSpacing: 2 }}>{offer.promoCode}</Text>
                 </View>
-                <Text variant="headline" tone="accent">{copied ? 'Copied' : 'Copy'}</Text>
+                <Text variant="headline" tone="accent">{tr(copied ? 'Copied' : 'Copy')}</Text>
               </View>
             </Tap>
           </View>
@@ -226,36 +227,36 @@ export default function OfferDetail() {
         ) : null}
 
         <View style={{ paddingHorizontal: 20 }}>
-          {exp ? <InfoRow icon={{ sf: 'clock', md: 'schedule' }} label="Valid" value={exp} accent={urgent} /> : null}
+          {exp ? <InfoRow icon={{ sf: 'clock', md: 'schedule' }} label={tr('Valid')} value={exp} accent={urgent} /> : null}
           {offer.cards?.length ? (
-            <InfoRow icon={{ sf: 'creditcard', md: 'credit_card' }} label={usesCard(offer, myCards) ? 'With your card' : 'Card needed'} value={offer.cards.join(' / ')} accent={usesCard(offer, myCards)} />
+            <InfoRow icon={{ sf: 'creditcard', md: 'credit_card' }} label={tr(usesCard(offer, myCards) ? 'With your card' : 'Card needed')} value={offer.cards.join(' / ')} accent={usesCard(offer, myCards)} />
           ) : null}
           {offer.hours ? <HoursRow hours={offer.hours} /> : null}
           {offer.distanceKm != null && (offer.lat == null || offer.lng == null) ? (
-            <InfoRow icon={{ sf: 'location', md: 'near_me' }} label={offer.storeAddress ?? 'Distance'} value={distance(offer.distanceKm) ?? undefined} onPress={() => openMaps(offer)} />
+            <InfoRow icon={{ sf: 'location', md: 'near_me' }} label={offer.storeAddress ?? tr('Distance')} value={distance(offer.distanceKm) ?? undefined} onPress={() => openMaps(offer)} />
           ) : null}
           <View style={{ marginVertical: 12 }}>
             <StillOn offer={offer} onCommunity={(community) => setOffer({ ...offer, community })} />
           </View>
           <InfoRow
             icon={{ sf: 'link', md: 'link' }}
-            label={offer.sourceAccount ? `Posted on ${sourceLabel[offer.sourceType]}` : `Found on ${sourceLabel[offer.sourceType]}`}
+            label={tr(offer.sourceAccount ? 'Posted on {source}' : 'Found on {source}', { source: tr(sourceLabel[offer.sourceType]) })}
             value={offer.sourceAccount ?? undefined}
             onPress={() => void WebBrowser.openBrowserAsync(offer.sourceUrl)}
           />
           <InfoRow
             icon={{ sf: watching ? 'bell.fill' : 'bell', md: 'notifications_none' }}
-            label={watching ? `Watching ${offer.storeName}` : `Watch ${offer.storeName}`}
+            label={tr(watching ? 'Watching {name}' : 'Watch {name}', { name: offer.storeName })}
             onPress={watching ? undefined : () => addWatch({ kind: 'store', label: offer.storeName, category: offer.category })}
           />
           <InfoRow
             icon={{ sf: used ? 'checkmark.circle.fill' : 'checkmark.circle', md: 'check_circle' }}
-            label={used ? 'Marked as used' : 'I used this deal'}
+            label={tr(used ? 'Marked as used' : 'I used this deal')}
             onPress={used ? undefined : useDeal}
           />
-          <InfoRow icon={{ sf: 'paperplane', md: 'send' }} label="Send on WhatsApp" onPress={() => void sendOnWhatsApp()} last />
+          <InfoRow icon={{ sf: 'paperplane', md: 'send' }} label={tr('Send on WhatsApp')} onPress={() => void sendOnWhatsApp()} last />
           {offer.conditions ? <Text variant="caption" tone="tertiary" style={{ marginTop: 16, lineHeight: 18 }}>{offer.conditions}</Text> : null}
-          <Text variant="caption" tone="tertiary" style={{ marginTop: 8 }}>Found automatically. Check the terms with the store.</Text>
+          <Text variant="caption" tone="tertiary" style={{ marginTop: 8 }}>{tr('Found automatically. Check the terms with the store.')}</Text>
           <View style={{ marginTop: 14 }}>
             <ReportDeal offerId={offer.id} />
           </View>
@@ -264,14 +265,14 @@ export default function OfferDetail() {
 
       {/* Floating controls */}
       <View style={{ position: 'absolute', top: insets.top + 8, left: 16, right: 16, flexDirection: 'row', justifyContent: 'space-between' }}>
-        <RoundButton icon={{ sf: 'chevron.left', md: 'arrow_back' }} label="Back" onPress={back} />
+        <RoundButton icon={{ sf: 'chevron.left', md: 'arrow_back' }} label={tr('Back')} onPress={back} />
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          <RoundButton icon={{ sf: 'square.and.arrow.up', md: 'share' }} label="Share deal" onPress={() => void share()} />
+          <RoundButton icon={{ sf: 'square.and.arrow.up', md: 'share' }} label={tr('Share deal')} onPress={() => void share()} />
           <SaveButton offer={offer} size={40} floating />
         </View>
       </View>
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingTop: 12, paddingBottom: insets.bottom + 16, backgroundColor: t.background, borderTopWidth: 0.5, borderTopColor: t.hairline }}>
-        <Button label="Get directions" icon={{ sf: 'arrow.triangle.turn.up.right.diamond', md: 'directions' }} onPress={() => openMaps(offer)} block />
+        <Button label={tr('Get directions')} icon={{ sf: 'arrow.triangle.turn.up.right.diamond', md: 'directions' }} onPress={() => openMaps(offer)} block />
       </View>
     </View>
   );

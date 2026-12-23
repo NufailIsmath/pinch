@@ -1,3 +1,4 @@
+import { tr } from '@/lib/i18n';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { Chip } from '@/components/chips';
@@ -25,20 +26,20 @@ export function ReportDeal({ offerId }: { offerId: string }) {
       setState('failed');
     }
   };
-  if (state === 'sent') return <Text variant="caption" tone="tertiary">Thanks. We'll take a look.</Text>;
+  if (state === 'sent') return <Text variant="caption" tone="tertiary">{tr("Thanks. We'll take a look.")}</Text>;
   return (
     <View style={{ gap: 10 }}>
-      <Tap onPress={() => setState(state === 'closed' ? 'open' : 'closed')} accessibilityRole="button" accessibilityLabel="Report this deal">
-        <Text variant="caption" tone="tertiary" style={{ textDecorationLine: 'underline' }}>Report this deal</Text>
+      <Tap onPress={() => setState(state === 'closed' ? 'open' : 'closed')} accessibilityRole="button" accessibilityLabel={tr('Report this deal')}>
+        <Text variant="caption" tone="tertiary" style={{ textDecorationLine: 'underline' }}>{tr('Report this deal')}</Text>
       </Tap>
       {state === 'open' ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {REASONS.map((r) => (
-            <Chip key={r.value} label={r.label} active={false} onPress={() => void send(r.value)} />
+            <Chip key={r.value} label={tr(r.label)} active={false} onPress={() => void send(r.value)} />
           ))}
         </View>
       ) : null}
-      {state === 'failed' ? <Text variant="caption" tone="accent">Couldn't send that. Try again later.</Text> : null}
+      {state === 'failed' ? <Text variant="caption" tone="accent">{tr("Couldn't send that. Try again later.")}</Text> : null}
     </View>
   );
 }

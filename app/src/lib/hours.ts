@@ -1,3 +1,4 @@
+import { tr } from '@/lib/i18n';
 /**
  * Opening hours from the API: 7 entries, Monday first, each "closed" or
  * "HH:MM-HH:MM" ranges joined by commas. Ranges can run past midnight.
@@ -29,7 +30,7 @@ const mondayIndex = (d: Date) => (d.getDay() + 6) % 7;
 
 const clock = (m: number) => {
   const t = ((m % 1440) + 1440) % 1440;
-  if (t === 0 && m > 0) return 'midnight';
+  if (t === 0 && m > 0) return tr('midnight');
   return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
 };
 
@@ -54,10 +55,10 @@ export function openStatus(hours: string[] | null | undefined, now = new Date())
   const current = live.find(([o, c]) => t >= o && t < c);
   if (current) {
     if (current[0] <= 0 && current[1] >= 1440 && hours.every((h) => h === '00:00-24:00')) {
-      return { open: true, closingSoon: false, label: 'Open 24 hours' };
+      return { open: true, closingSoon: false, label: tr('Open 24 hours') };
     }
     const left = current[1] - t;
-    return { open: true, closingSoon: left <= 60, label: left <= 60 ? `Closes in ${left} min` : `Open until ${clock(current[1])}` };
+    return { open: true, closingSoon: left <= 60, label: left <= 60 ? tr('Closes in {n} min', { n: left }) : tr('Open until {time}', { time: clock(current[1]) }) };
   }
 
   // Next opening: later today, then the following days.
@@ -68,19 +69,19 @@ export function openStatus(hours: string[] | null | undefined, now = new Date())
       .filter((o) => d > 0 || o > t)
       .sort((a, b) => a - b)[0];
     if (next != null) {
-      const when = d === 0 ? '' : d === 1 ? 'tomorrow ' : `${SHORT[idx]} `;
-      return { open: false, closingSoon: false, label: `Closed · opens ${when}${clock(next)}` };
+      const when = d === 0 ? '' : d === 1 ? `${tr('tomorrow')} ` : `${tr(SHORT[idx])} `;
+      return { open: false, closingSoon: false, label: tr('Closed · opens {when}', { when: `${when}${clock(next)}` }) };
     }
   }
-  return { open: false, closingSoon: false, label: 'Closed' };
+  return { open: false, closingSoon: false, label: tr('Closed') };
 }
 
 /** Rows for the weekly table, Monday first, with today flagged. */
 export function weekRows(hours: string[], now = new Date()) {
   const today = mondayIndex(now);
   return hours.map((h, i) => ({
-    day: DAY_NAMES[i],
+    day: tr(DAY_NAMES[i]),
     today: i === today,
-    text: h === 'closed' ? 'Closed' : h === '00:00-24:00' ? 'Open 24 hours' : h.split(',').map((r) => r.split('-').map((x) => (x === '24:00' ? 'midnight' : x)).join(' – ')).join(', '),
+    text: h === 'closed' ? tr('Closed') : h === '00:00-24:00' ? tr('Open 24 hours') : h.split(',').map((r) => r.split('-').map((x) => (x === '24:00' ? tr('midnight') : x)).join(' – ')).join(', '),
   }));
 }

@@ -1,3 +1,4 @@
+import { tr } from '@/lib/i18n';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { OfferRow } from '@/components/offer-card';
@@ -31,24 +32,24 @@ export default function Nearby() {
   return (
     <Screen refreshing={loading && offers.length > 0} onRefresh={reload}>
       <View style={{ paddingHorizontal: 20, gap: 2 }}>
-        <Text variant="hero">Nearby</Text>
-        <Text tone="secondary">{offers.length ? `${offers.length} deals` : 'Deals'} within {radiusKm} km{location?.city ? ` of ${location.city}` : ''}</Text>
+        <Text variant="hero">{tr('Nearby')}</Text>
+        <Text tone="secondary">{offers.length ? tr('{n} deals within {km} km', { n: offers.length, km: radiusKm }) : tr('Deals within {km} km', { km: radiusKm })}{location?.city ? ` · ${location.city}` : ''}</Text>
       </View>
       <Segmented<Sort>
         value={sort}
         onChange={setSort}
         options={[
-          { value: 'closest', label: 'Closest' },
-          { value: 'savings', label: 'Best value' },
-          { value: 'ending', label: 'Ending soon' },
+          { value: 'closest', label: tr('Closest') },
+          { value: 'savings', label: tr('Best value') },
+          { value: 'ending', label: tr('Ending soon') },
         ]}
       />
       {!location ? (
-        <EmptyState icon={{ sf: 'location', md: 'location_on' }} title="Location needed" body="Pinch needs your location to find deals around you." action="Enable location" onAction={locate} />
+        <EmptyState icon={{ sf: 'location', md: 'location_on' }} title={tr('Location needed')} body={tr('Pinch needs your location to find deals around you.')} action={tr('Enable location')} onAction={locate} />
       ) : loading && !offers.length ? (
         <View style={{ paddingHorizontal: 20, gap: 14 }}>{[0, 1, 2, 3].map((i) => <Skeleton key={i} />)}</View>
       ) : error && !offers.length ? (
-        <EmptyState icon={{ sf: 'wifi.slash', md: 'wifi_off' }} title="Can't reach Pinch" body={error} action="Try again" onAction={reload} />
+        <EmptyState icon={{ sf: 'wifi.slash', md: 'wifi_off' }} title={tr("Can't reach Pinch")} body={error} action={tr('Try again')} onAction={reload} />
       ) : (
         <View style={{ paddingHorizontal: 20 }}>
           {sorted.map((o, i) => <OfferRow key={o.id} offer={o} divider={i < sorted.length - 1} />)}

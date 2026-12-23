@@ -1,3 +1,4 @@
+import { tr } from '@/lib/i18n';
 import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -33,7 +34,7 @@ const SUGGESTIONS = [
 function WatchSuggestion({ intent }: { intent: Intent }) {
   const addWatch = useApp((s) => s.addWatch);
   const watchlist = useApp((s) => s.watchlist);
-  const label = intent.keywords[0] ?? categoryMeta[intent.categories[0]].label;
+  const label = intent.keywords[0] ?? tr(categoryMeta[intent.categories[0]].label);
   const kind = intent.keywords[0] ? 'product' : 'category';
   const already = watchlist.some((w) => w.label.toLowerCase() === label.toLowerCase());
   return (
@@ -41,7 +42,7 @@ function WatchSuggestion({ intent }: { intent: Intent }) {
       kind="secondary"
       disabled={already}
       icon={already ? { sf: 'checkmark', md: 'check' } : { sf: 'bell', md: 'notifications_none' }}
-      label={already ? `Watching ${label}` : `Notify me about ${label} deals`}
+      label={tr(already ? 'Watching {name}' : 'Notify me about {label} deals', { name: label, label })}
       style={{ alignSelf: 'flex-start', marginTop: 4 }}
       onPress={() => {
         addWatch({ kind, label, category: kind === 'category' ? intent.categories[0] : undefined });
@@ -72,7 +73,7 @@ export default function Assistant() {
     const id = nextId.current++;
     setTurns((ts) => [...ts, { id, query, status: 'loading' }]);
     if (!location) {
-      setTurns((ts) => ts.map((x) => (x.id === id ? { ...x, status: 'error', reply: 'I need your location first — enable it on the Discover tab.' } : x)));
+      setTurns((ts) => ts.map((x) => (x.id === id ? { ...x, status: 'error', reply: tr('I need your location first — enable it on the Discover tab.') } : x)));
       return;
     }
     try {
@@ -81,7 +82,7 @@ export default function Assistant() {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setTurns((ts) => ts.map((x) => (x.id === id ? { ...x, status: 'done', reply: res.reply, intent: res.intent, offers: res.offers } : x)));
     } catch {
-      setTurns((ts) => ts.map((x) => (x.id === id ? { ...x, status: 'error', reply: "I couldn't reach the deal hunter. Check your connection and try again." } : x)));
+      setTurns((ts) => ts.map((x) => (x.id === id ? { ...x, status: 'error', reply: tr("I couldn't reach the deal hunter. Check your connection and try again.") } : x)));
     }
   };
 
@@ -103,20 +104,20 @@ export default function Assistant() {
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={{ flex: 1, backgroundColor: Platform.OS === 'ios' ? 'transparent' : t.background }}>
         <ScrollView ref={scroll} contentContainerStyle={{ padding: 20, paddingTop: 28, gap: 16 }} keyboardShouldPersistTaps="handled">
-          <Text variant="title">What are you looking for?</Text>
+          <Text variant="title">{tr('What are you looking for?')}</Text>
 
           {empty ? (
             <Animated.View entering={FadeIn} style={{ gap: 14 }}>
               <Text tone="secondary" style={{ lineHeight: 21 }}>
-                Say it like you would to a friend. Pinch checks stores, flyers and social posts nearby and brings back the deals.
+                {tr('Say it like you would to a friend. Pinch checks stores, flyers and social posts nearby and brings back the deals.')}
               </Text>
-              <Text variant="overline" tone="tertiary" style={{ marginTop: 6 }}>Try</Text>
+              <Text variant="overline" tone="tertiary" style={{ marginTop: 6 }}>{tr('Try')}</Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                {SUGGESTIONS.map((s) => <Chip key={s} label={s} onPress={() => void ask(s)} />)}
+                {SUGGESTIONS.map((s) => <Chip key={s} label={tr(s)} onPress={() => void ask(tr(s))} />)}
               </View>
               {recent.length ? (
                 <>
-                  <Text variant="overline" tone="tertiary" style={{ marginTop: 6 }}>Recent</Text>
+                  <Text variant="overline" tone="tertiary" style={{ marginTop: 6 }}>{tr('Recent')}</Text>
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                     {recent.map((s) => <Chip key={s} label={s} icon={{ sf: 'clock.arrow.circlepath', md: 'history' }} onPress={() => void ask(s)} />)}
                   </View>
@@ -133,7 +134,7 @@ export default function Assistant() {
               {turn.status === 'loading' ? (
                 <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center', paddingVertical: 6 }}>
                   <ActivityIndicator color={t.textSecondary} />
-                  <Text tone="secondary">Checking stores and social posts nearby…</Text>
+                  <Text tone="secondary">{tr('Checking stores and social posts nearby…')}</Text>
                 </View>
               ) : (
                 <Animated.View entering={FadeInDown.springify()} style={{ gap: 10 }}>
@@ -141,7 +142,7 @@ export default function Assistant() {
                     <Text style={{ fontSize: 16, lineHeight: 22 }}>{turn.reply}</Text>
                     {turn.offers ? (
                       <Text variant="caption" tone="tertiary" style={{ marginTop: 4 }}>
-                        {turn.offers.length} deal{turn.offers.length === 1 ? '' : 's'} within {turn.intent?.radiusKm ?? radiusKm} km
+                        {tr('{n} deals within {km} km', { n: turn.offers.length, km: turn.intent?.radiusKm ?? radiusKm })}
                       </Text>
                     ) : null}
                   </View>
@@ -160,7 +161,7 @@ export default function Assistant() {
           {voice.listening || voice.error ? (
             <Animated.View entering={FadeIn} style={{ alignItems: 'center' }}>
               <Text tone="secondary" style={{ textAlign: 'center' }}>
-                {voice.error ?? (voice.transcript || 'Listening… tell me what you need')}
+                {voice.error ?? (voice.transcript || tr('Listening… tell me what you need'))}
               </Text>
             </Animated.View>
           ) : null}
@@ -169,15 +170,15 @@ export default function Assistant() {
               <TextInput
                 value={text}
                 onChangeText={setText}
-                placeholder="What are you looking for?"
+                placeholder={tr('What are you looking for?')}
                 placeholderTextColor={t.textTertiary}
                 returnKeyType="search"
                 onSubmitEditing={() => void ask(text)}
                 style={{ flex: 1, color: t.text, fontSize: 16 }}
-                accessibilityLabel="Ask Pinch"
+                accessibilityLabel={tr('Ask Pinch')}
               />
               {text.trim() ? (
-                <Tap onPress={() => void ask(text)} accessibilityLabel="Send">
+                <Tap onPress={() => void ask(text)} accessibilityLabel={tr('Send')}>
                   <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: t.ink, alignItems: 'center', justifyContent: 'center' }}>
                     <Icon ios="arrow.up" android="arrow_upward" size={18} color={t.canvas} />
                   </View>

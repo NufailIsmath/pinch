@@ -24,6 +24,7 @@ export default function RootLayout() {
   const scheme = useColorScheme();
   const hydrated = useHydrated();
   const onboarded = useApp((s) => s.onboarded);
+  const lang = useApp((s) => s.lang);
   useServerSync();
 
   useEffect(() => {
@@ -46,7 +47,8 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <ThemeProvider value={theme}>
         <StatusBar style="auto" />
-        <Stack screenOptions={{ headerShown: false }}>
+        {/* Remounting on a language change redraws every screen's words. */}
+        <Stack key={lang} screenOptions={{ headerShown: false }}>
           <Stack.Protected guard={onboarded}>
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="assistant" options={{ ...sheet, sheetAllowedDetents: [0.92] }} />

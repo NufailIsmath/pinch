@@ -1,3 +1,4 @@
+import { tr } from '@/lib/i18n';
 import { router } from 'expo-router';
 import type { AndroidSymbol, SFSymbol } from 'expo-symbols';
 import { useMemo, useState } from 'react';
@@ -33,9 +34,9 @@ function WatchRow({ item, last }: { item: WatchItem; last: boolean }) {
       </View>
       <View style={{ flex: 1 }}>
         <Text variant="headline">{item.label}</Text>
-        <Text variant="caption" tone="tertiary" style={{ textTransform: 'capitalize' }}>{item.kind}</Text>
+        <Text variant="caption" tone="tertiary" style={{ textTransform: 'capitalize' }}>{tr(item.kind)}</Text>
       </View>
-      <Tap onPress={() => remove(item.id)} accessibilityLabel={`Stop watching ${item.label}`} hitSlop={10}>
+      <Tap onPress={() => remove(item.id)} accessibilityLabel={tr('Stop watching {name}', { name: item.label })} hitSlop={10}>
         <Icon ios="minus.circle" android="remove_circle_outline" size={22} color={t.textTertiary} />
       </Tap>
     </View>
@@ -65,17 +66,17 @@ export default function Saved() {
   return (
     <Screen>
       <View style={{ paddingHorizontal: 20 }}>
-        <Text variant="hero">Saved</Text>
+        <Text variant="hero">{tr('Saved')}</Text>
       </View>
 
       {used.length > 0 ? (
         <View style={{ paddingHorizontal: 20 }}>
           <Card style={{ padding: 18, gap: 2 }}>
-            <Text variant="overline" tone="tertiary">Saved with Pinch</Text>
+            <Text variant="overline" tone="tertiary">{tr('Saved with Pinch')}</Text>
             <Text variant="hero" tone="accent">{lead ? money(lead[1], lead[0]) : used.length}</Text>
             <Text variant="caption" tone="secondary">
-              {lead ? `across ${used.length} deal${used.length === 1 ? '' : 's'}` : `deal${used.length === 1 ? '' : 's'} used`}
-              {others.length ? `  ·  plus ${others.map(([c, v]) => money(v, c)).join(', ')} abroad` : ''}
+              {lead ? tr(used.length === 1 ? 'across {n} deal' : 'across {n} deals', { n: used.length }) : tr(used.length === 1 ? 'deal used' : 'deals used')}
+              {others.length ? `  ·  ${tr('plus {amounts} abroad', { amounts: others.map(([c, v]) => money(v, c)).join(', ') })}` : ''}
             </Text>
           </Card>
         </View>
@@ -85,8 +86,8 @@ export default function Saved() {
         value={tab}
         onChange={setTab}
         options={[
-          { value: 'deals', label: `Deals${deals.length ? ` · ${deals.length}` : ''}` },
-          { value: 'watch', label: `Watching${watchlist.length ? ` · ${watchlist.length}` : ''}` },
+          { value: 'deals', label: `${tr('Deals')}${deals.length ? ` · ${deals.length}` : ''}` },
+          { value: 'watch', label: `${tr('Watching')}${watchlist.length ? ` · ${watchlist.length}` : ''}` },
         ]}
       />
 
@@ -100,7 +101,7 @@ export default function Saved() {
             ))}
           </View>
         ) : (
-          <EmptyState icon={{ sf: 'heart', md: 'favorite_border' }} title="No saved deals" body="Tap the heart on a deal to keep it here. You'll get a reminder the day before it ends." />
+          <EmptyState icon={{ sf: 'heart', md: 'favorite_border' }} title={tr('No saved deals')} body={tr("Tap the heart on a deal to keep it here. You'll get a reminder the day before it ends.")} />
         )
       ) : (
         <View style={{ paddingHorizontal: 20 }}>
@@ -110,8 +111,8 @@ export default function Saved() {
                 <Icon ios="plus" android="add" size={18} color={t.canvas} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text variant="headline">Watch a store, brand or product</Text>
-                <Text variant="caption" tone="tertiary">Get notified when a new deal appears</Text>
+                <Text variant="headline">{tr('Watch a store, brand or product')}</Text>
+                <Text variant="caption" tone="tertiary">{tr('Get notified when a new deal appears')}</Text>
               </View>
             </View>
           </Tap>
@@ -123,7 +124,7 @@ export default function Saved() {
         <Tap onPress={() => router.push('/settings')} scaleTo={0.98} style={{ marginHorizontal: 20 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, borderTopWidth: 0.5, borderTopColor: t.hairline }}>
             <Icon ios="icloud" android="cloud" size={18} color={t.textSecondary} />
-            <Text variant="caption" tone="secondary" style={{ flex: 1 }}>Sign in to keep these on all your phones</Text>
+            <Text variant="caption" tone="secondary" style={{ flex: 1 }}>{tr('Sign in to keep these on all your phones')}</Text>
             <Icon ios="chevron.right" android="chevron_right" size={14} color={t.textTertiary} />
           </View>
         </Tap>

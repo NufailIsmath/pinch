@@ -1,3 +1,4 @@
+import { tr } from '@/lib/i18n';
 import { router } from 'expo-router';
 import { View } from 'react-native';
 import { usesCard } from '@/lib/cards';
@@ -26,8 +27,8 @@ export function DealBadge({ text, size = 'md' }: { text: string; size?: 'sm' | '
 function MetaLine({ offer }: { offer: Offer }) {
   const exp = expiryLabel(offer);
   const urgent = (daysLeft(offer) ?? 99) <= 1;
-  const confirmed = confirmedRecently(offer.community) ? `Confirmed ${timeAgo(offer.community!.lastValidAt!)}` : null;
-  const bits = [distance(offer.distanceKm), confirmed ?? (offer.sourceAccount?.startsWith('@') ? offer.sourceAccount : sourceLabel[offer.sourceType])]
+  const confirmed = confirmedRecently(offer.community) ? tr('Confirmed {time}', { time: timeAgo(offer.community!.lastValidAt!) }) : null;
+  const bits = [distance(offer.distanceKm), confirmed ?? (offer.sourceAccount?.startsWith('@') ? offer.sourceAccount : tr(sourceLabel[offer.sourceType]))]
     .filter(Boolean)
     .join(' · ');
   return (
@@ -61,7 +62,7 @@ function CardLine({ offer }: { offer: Offer }) {
   const yours = usesCard(offer, mine);
   return (
     <Text variant="caption" tone={yours ? 'accent' : 'tertiary'} numberOfLines={1} style={{ fontWeight: yours ? '600' : '500' }}>
-      {yours ? 'With your ' : ''}{offer.cards.join(' / ')} card{yours ? '' : ' only'}
+      {tr(yours ? 'With your {bank} card' : '{bank} card only', { bank: offer.cards.join(' / ') })}
     </Text>
   );
 }

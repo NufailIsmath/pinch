@@ -1,3 +1,4 @@
+import { tr } from '@/lib/i18n';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { FlatList, useWindowDimensions, View } from 'react-native';
@@ -71,7 +72,7 @@ export default function Discover() {
     return { top, ending, closest };
   }, [offers]);
 
-  const place = location?.city ?? (status === 'locating' ? 'Locating…' : 'Current location');
+  const place = location?.city ?? (tr(status === 'locating' ? 'Locating…' : 'Current location'));
 
   return (
     <Screen refreshing={loading && offers.length > 0} onRefresh={reload}>
@@ -80,13 +81,13 @@ export default function Discover() {
           <Tap onPress={locate} scaleTo={0.97} style={{ alignSelf: 'flex-start' }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
               <Icon ios="location.fill" android="near_me" size={12} color={t.textSecondary} />
-              <Text variant="caption" tone="secondary">{place} · {radiusKm} km</Text>
+              <Text variant="caption" tone="secondary">{place} · {tr('{n} km', { n: radiusKm })}</Text>
               <Icon ios="chevron.down" android="expand_more" size={11} color={t.textSecondary} />
             </View>
           </Tap>
           <Text variant="hero">{greeting()}</Text>
         </View>
-        <Tap onPress={() => router.push('/settings')} accessibilityLabel="Settings">
+        <Tap onPress={() => router.push('/settings')} accessibilityLabel={tr('Settings')}>
           <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: t.fill, alignItems: 'center', justifyContent: 'center', marginTop: 6 }}>
             <Icon ios="person.fill" android="person" size={18} color={t.text} />
           </View>
@@ -99,12 +100,12 @@ export default function Discover() {
       {offers.length > 0 ? (
         <View style={{ paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: t.accent }} />
-          <Text variant="caption" tone="secondary">{offers.length} live deals found for you</Text>
+          <Text variant="caption" tone="secondary">{tr('{n} live deals found for you', { n: offers.length })}</Text>
         </View>
       ) : null}
 
       {status === 'denied' && !location ? (
-        <EmptyState icon={{ sf: 'location', md: 'location_on' }} title="Where should Pinch look?" body="Allow location so Pinch can find deals around you automatically." action="Enable location" onAction={locate} />
+        <EmptyState icon={{ sf: 'location', md: 'location_on' }} title={tr('Where should Pinch look?')} body={tr('Allow location so Pinch can find deals around you automatically.')} action={tr('Enable location')} onAction={locate} />
       ) : loading && offers.length === 0 ? (
         <View style={{ paddingHorizontal: 20, gap: 14 }}>
           <Skeleton height={200} />
@@ -112,30 +113,30 @@ export default function Discover() {
           <Skeleton />
         </View>
       ) : error && offers.length === 0 ? (
-        <EmptyState icon={{ sf: 'wifi.slash', md: 'wifi_off' }} title="Can't reach Pinch" body={error} action="Try again" onAction={reload} />
+        <EmptyState icon={{ sf: 'wifi.slash', md: 'wifi_off' }} title={tr("Can't reach Pinch")} body={error} action={tr('Try again')} onAction={reload} />
       ) : offers.length === 0 ? (
         <EmptyState
           icon={{ sf: 'binoculars', md: 'travel_explore' }}
-          title="Still looking"
-          body="No live deals here yet. Pinch keeps scanning and will let you know."
-          action="Widen search"
+          title={tr('Still looking')}
+          body={tr('No live deals here yet. Pinch keeps scanning and will let you know.')}
+          action={tr('Widen search')}
           onAction={() => router.push('/settings')}
         />
       ) : cat !== 'all' ? (
         <Rows offers={offers} />
       ) : (
         <>
-          <SectionHeader title="Top picks" subtitle="Best value near you right now" />
+          <SectionHeader title={tr('Top picks')} subtitle={tr('Best value near you right now')} />
           <Carousel offers={sections.top} />
           {sections.ending.length ? (
             <>
-              <SectionHeader title="Ending soon" />
+              <SectionHeader title={tr('Ending soon')} />
               <Rows offers={sections.ending} />
             </>
           ) : null}
           {sections.closest.length ? (
             <>
-              <SectionHeader title="Around you" />
+              <SectionHeader title={tr('Around you')} />
               <Rows offers={sections.closest} />
             </>
           ) : null}

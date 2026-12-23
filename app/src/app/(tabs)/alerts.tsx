@@ -1,3 +1,4 @@
+import { tr } from '@/lib/i18n';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
@@ -36,14 +37,14 @@ export default function Alerts() {
   return (
     <Screen refreshing={loading} onRefresh={load}>
       <View style={{ paddingHorizontal: 20 }}>
-        <Text variant="hero">Alerts</Text>
+        <Text variant="hero">{tr('Alerts')}</Text>
       </View>
       {alerts.length === 0 ? (
         <EmptyState
           icon={{ sf: 'bell', md: 'notifications_none' }}
-          title={watchCount ? 'Nothing new yet' : 'No alerts yet'}
-          body={watchCount ? "Pinch is checking your watchlist. New deals will show up here and on your lock screen." : 'Watch a store, brand or product and Pinch will tell you when it goes on offer.'}
-          action={watchCount ? undefined : 'Add to watchlist'}
+          title={tr(watchCount ? 'Nothing new yet' : 'No alerts yet')}
+          body={tr(watchCount ? 'Pinch is checking your watchlist. New deals will show up here and on your lock screen.' : 'Watch a store, brand or product and Pinch will tell you when it goes on offer.')}
+          action={watchCount ? undefined : tr('Add to watchlist')}
           onAction={watchCount ? undefined : () => router.push('/watch-add')}
         />
       ) : (

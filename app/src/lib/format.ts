@@ -1,3 +1,4 @@
+import { locale, tr } from '@/lib/i18n';
 import { useApp } from '@/store/app';
 import { currencyForCountry, deviceRegion } from './currency';
 import type { Offer } from './types';
@@ -12,11 +13,11 @@ export function daysLeft(o: Pick<Offer, 'validUntil'>): number | null {
 export function expiryLabel(o: Pick<Offer, 'validUntil'>): string | null {
   const d = daysLeft(o);
   if (d == null) return null;
-  if (d < 0) return 'Expired';
-  if (d === 0) return 'Ends today';
-  if (d === 1) return 'Ends tomorrow';
-  if (d <= 7) return `${d} days left`;
-  return `Until ${new Date(`${o.validUntil}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
+  if (d < 0) return tr('Expired');
+  if (d === 0) return tr('Ends today');
+  if (d === 1) return tr('Ends tomorrow');
+  if (d <= 7) return tr('{n} days left', { n: d });
+  return tr('Until {date}', { date: new Date(`${o.validUntil}T12:00:00`).toLocaleDateString(locale(), { month: 'short', day: 'numeric' }) });
 }
 
 /** Currency where the user is right now (falls back to the phone's region). */
@@ -46,18 +47,18 @@ export const distance = (km: number | null) =>
 
 export function timeAgo(iso: string) {
   const s = Math.max(1, Math.round((Date.now() - Date.parse(iso)) / 1000));
-  if (s < 60) return 'just now';
+  if (s < 60) return tr('just now');
   const m = Math.round(s / 60);
-  if (m < 60) return `${m}m ago`;
+  if (m < 60) return tr('{n}m ago', { n: m });
   const h = Math.round(m / 60);
-  if (h < 24) return `${h}h ago`;
-  return `${Math.round(h / 24)}d ago`;
+  if (h < 24) return tr('{n}h ago', { n: h });
+  return tr('{n}d ago', { n: Math.round(h / 24) });
 }
 
 export function greeting() {
   const h = new Date().getHours();
-  if (h < 5) return 'Late-night deals';
-  if (h < 12) return 'Good morning';
-  if (h < 17) return 'Good afternoon';
-  return 'Good evening';
+  if (h < 5) return tr('Late-night deals');
+  if (h < 12) return tr('Good morning');
+  if (h < 17) return tr('Good afternoon');
+  return tr('Good evening');
 }

@@ -1,3 +1,4 @@
+import { tr } from '@/lib/i18n';
 import * as Haptics from 'expo-haptics';
 import { useEffect } from 'react';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring } from 'react-native-reanimated';
@@ -40,7 +41,7 @@ export function SaveButton({ offer, size = 36, floating = false }: { offer: Offe
   );
 
   return (
-    <Tap onPress={onPress} haptic={false} accessibilityLabel={saved ? 'Remove from saved' : 'Save deal'} hitSlop={10}>
+    <Tap onPress={onPress} haptic={false} accessibilityLabel={tr(saved ? 'Remove from saved' : 'Save deal')} hitSlop={10}>
       {floating ? (
         <Glass interactive style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>{glyph}</Glass>
       ) : (

@@ -1,3 +1,4 @@
+import { tr } from '@/lib/i18n';
 import { View } from 'react-native';
 import { hasNativeMap, MapPreview } from '@/components/map-preview';
 import { Icon } from '@/components/icon';
@@ -23,7 +24,7 @@ export function StoreMap({ lat, lng, name, address, distanceLabel, onPress }: Pr
   const height = 168;
 
   return (
-    <Tap onPress={onPress} scaleTo={0.98} accessibilityRole="button" accessibilityLabel={`Directions to ${name}`}>
+    <Tap onPress={onPress} scaleTo={0.98} accessibilityRole="button" accessibilityLabel={tr('Directions to {name}', { name })}>
       <View style={{ borderRadius: radius.lg, overflow: 'hidden', backgroundColor: t.surface }}>
         {hasNativeMap ? (
           <View style={{ height }} pointerEvents="none">

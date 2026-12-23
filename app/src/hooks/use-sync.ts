@@ -8,6 +8,7 @@ import { api, ApiError } from '@/lib/api';
 import { loadToken, saveToken } from '@/lib/session';
 import { keysOf } from '@/lib/sync-merge';
 import type { AccountData, SyncField } from '@/lib/types';
+import { tr } from '@/lib/i18n';
 import { useApp } from '@/store/app';
 
 Notifications.setNotificationHandler({
@@ -24,7 +25,7 @@ async function getPushToken(): Promise<string | null> {
   try {
     if (Platform.OS === 'android') {
       await Notifications.setNotificationChannelAsync('deals', {
-        name: 'Deal alerts',
+        name: tr('Deal alerts'),
         importance: Notifications.AndroidImportance.HIGH,
       });
     }
@@ -176,7 +177,7 @@ export async function scheduleExpiryReminder(title: string, store: string, valid
     const { granted } = await Notifications.getPermissionsAsync();
     if (!granted && !(await Notifications.requestPermissionsAsync()).granted) return undefined;
     return await Notifications.scheduleNotificationAsync({
-      content: { title: `Ends tomorrow: ${title}`, body: `Your saved deal at ${store} expires tomorrow.`, data: { offerId } },
+      content: { title: tr('Ends tomorrow: {title}', { title }), body: tr('Your saved deal at {store} expires tomorrow.', { store }), data: { offerId } },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: when },
     });
   } catch {

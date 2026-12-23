@@ -38,4 +38,5 @@ jobs:
         with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
       - run: npm ci
       - run: npx tsc --noEmit
+      - run: npm run check:strings
       - run: npx expo export --platform ios --platform android

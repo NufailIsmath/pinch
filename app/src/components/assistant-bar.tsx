@@ -1,3 +1,4 @@
+import { tr } from '@/lib/i18n';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
@@ -22,12 +23,12 @@ export function AssistantBar() {
 
   return (
     <View style={{ paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-      <Tap style={{ flex: 1 }} scaleTo={0.98} onPress={() => router.push('/assistant')} accessibilityLabel="Ask Pinch for deals">
+      <Tap style={{ flex: 1 }} scaleTo={0.98} onPress={() => router.push('/assistant')} accessibilityLabel={tr('Ask Pinch for deals')}>
         <View style={{ height: 52, borderRadius: 26, backgroundColor: t.fill, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 10 }}>
           <Icon ios="magnifyingglass" android="search" size={18} color={t.textSecondary} />
           <View style={{ flex: 1, height: 20, justifyContent: 'center' }}>
             <Animated.View key={i} entering={FadeIn.duration(350)} exiting={FadeOut.duration(200)}>
-              <Text tone="tertiary" numberOfLines={1}>{PROMPTS[i]}</Text>
+              <Text tone="tertiary" numberOfLines={1}>{tr(PROMPTS[i])}</Text>
             </Animated.View>
           </View>
         </View>

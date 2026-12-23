@@ -1,3 +1,4 @@
+import { tr } from '@/lib/i18n';
 import * as Haptics from 'expo-haptics';
 import type { AndroidSymbol, SFSymbol } from 'expo-symbols';
 import { View } from 'react-native';
@@ -12,14 +13,14 @@ import type { Community, Offer, Vote } from '@/lib/types';
 import { useApp } from '@/store/app';
 import { radius, useTheme } from '@/theme';
 
-const people = (n: number) => `${n} ${n === 1 ? 'shopper' : 'shoppers'}`;
+const people = (n: number) => tr(n === 1 ? '{n} shopper' : '{n} shoppers', { n });
 
 function summary(c: Community | null | undefined): string {
-  if (!c || (!c.valid && !c.ended)) return 'Been there? One tap tells shoppers nearby.';
-  if (endedByCommunity(c)) return `${people(c.ended)} say it has ended`;
-  if (confirmedRecently(c)) return `Confirmed by ${people(c.valid)} · last ${timeAgo(c.lastValidAt!)}`;
-  if (c.valid && c.ended) return `${c.valid} say it's on, ${c.ended} say it ended`;
-  return c.valid ? `Confirmed by ${people(c.valid)}` : `${people(c.ended)} says it has ended`;
+  if (!c || (!c.valid && !c.ended)) return tr('Been there? One tap tells shoppers nearby.');
+  if (endedByCommunity(c)) return tr('{who} say it has ended', { who: people(c.ended) });
+  if (confirmedRecently(c)) return tr('Confirmed by {who} · last {time}', { who: people(c.valid), time: timeAgo(c.lastValidAt!) });
+  if (c.valid && c.ended) return tr("{valid} say it's on, {ended} say it ended", { valid: c.valid, ended: c.ended });
+  return c.valid ? tr('Confirmed by {who}', { who: people(c.valid) }) : tr('{who} says it has ended', { who: people(c.ended) });
 }
 
 /** Send a "still on?" answer. Remembered on this phone; the server counts one per person. */
@@ -48,12 +49,12 @@ export function StillOn({ offer, onCommunity }: { offer: Offer; onCommunity: (c:
   return (
     <Card style={{ padding: 16, gap: 12 }}>
       <View style={{ gap: 2 }}>
-        <Text variant="headline">{mine ? 'Thanks for letting people know' : 'Is this deal still on?'}</Text>
+        <Text variant="headline">{tr(mine ? 'Thanks for letting people know' : 'Is this deal still on?')}</Text>
         <Text variant="caption" tone="tertiary">{summary(offer.community)}</Text>
       </View>
       <View style={{ flexDirection: 'row', gap: 10 }}>
-        <Choice label="Still on" icon={{ sf: 'checkmark', md: 'check' }} active={mine === 'valid'} onPress={() => void answer('valid')} />
-        <Choice label="It's ended" icon={{ sf: 'xmark', md: 'close' }} active={mine === 'ended'} onPress={() => void answer('ended')} />
+        <Choice label={tr('Still on')} icon={{ sf: 'checkmark', md: 'check' }} active={mine === 'valid'} onPress={() => void answer('valid')} />
+        <Choice label={tr("It's ended")} icon={{ sf: 'xmark', md: 'close' }} active={mine === 'ended'} onPress={() => void answer('ended')} />
       </View>
     </Card>
   );

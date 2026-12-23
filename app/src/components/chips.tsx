@@ -1,3 +1,4 @@
+import { tr } from '@/lib/i18n';
 import { ScrollView, View } from 'react-native';
 import type { AndroidSymbol, SFSymbol } from 'expo-symbols';
 import type { Category } from '@/lib/types';
@@ -22,9 +23,9 @@ export function Chip({ label, active, onPress, icon }: { label: string; active?:
 export function CategoryChips({ value, options, onChange }: { value: Category | 'all'; options: Category[]; onChange: (c: Category | 'all') => void }) {
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 20 }}>
-      <Chip label="For you" active={value === 'all'} onPress={() => onChange('all')} />
+      <Chip label={tr('For you')} active={value === 'all'} onPress={() => onChange('all')} />
       {options.map((c) => (
-        <Chip key={c} label={categoryMeta[c].label} icon={categoryMeta[c]} active={value === c} onPress={() => onChange(c)} />
+        <Chip key={c} label={tr(categoryMeta[c].label)} icon={categoryMeta[c]} active={value === c} onPress={() => onChange(c)} />
       ))}
     </ScrollView>
   );

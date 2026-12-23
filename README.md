@@ -123,7 +123,7 @@ Many deals need a particular bank's card. Pinch records which (from web search, 
 
 ## Sinhala and Tamil
 
-Share cards show both scripts. On WhatsApp, writing in Sinhala or Tamil (or sending *සිංහල*, *தமிழ்*, *english*) switches the replies; commands such as *watch* stay in English, and deal titles stay as the shop wrote them. Common search words are understood even without an AI key. Voice search language is chosen in Settings, and works only where the phone's recogniser supports it. The app's own screens are still English. Have native readers check the translations in `server/src/whatsapp/messages.ts`.
+Share cards show both scripts. On WhatsApp, writing in Sinhala or Tamil (or sending *සිංහල*, *தமிழ்*, *english*) switches the replies; commands such as *watch* stay in English, and deal titles stay as the shop wrote them. Common search words are understood even without an AI key. In the app, the language is picked on the first screen or in Settings. It changes every screen, reminders and voice search; voice works only where the phone's recogniser supports it. Server push alerts and error messages are still English. Have native readers check `app/src/lib/strings.ts` and `server/src/whatsapp/messages.ts`. `npm run check:strings` (in `app/`) fails if a string lacks a translation.
 
 ## Trust and store requirements
 

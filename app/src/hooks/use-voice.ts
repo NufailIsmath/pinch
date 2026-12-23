@@ -1,3 +1,4 @@
+import { tr } from '@/lib/i18n';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import * as Haptics from 'expo-haptics';
 import { useCallback, useRef, useState } from 'react';
@@ -37,8 +38,8 @@ export function useVoice(onFinal: (text: string) => void) {
   });
   useSpeechRecognitionEvent('error', (e) => {
     setListening(false);
-    if (e.error === 'language-not-supported') setError("This phone can't recognise that language. Type instead, or change it in Settings.");
-    else if (e.error !== 'aborted' && e.error !== 'no-speech') setError(e.message || 'Voice is unavailable right now');
+    if (e.error === 'language-not-supported') setError(tr("This phone can't recognise that language. Type instead, or change it in Settings."));
+    else if (e.error !== 'aborted' && e.error !== 'no-speech') setError(e.message || tr('Voice is unavailable right now'));
   });
 
   const start = useCallback(async () => {
@@ -48,19 +49,19 @@ export function useVoice(onFinal: (text: string) => void) {
     try {
       const perm = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
       if (!perm.granted) {
-        setError('Allow microphone & speech access in Settings to talk to Pinch.');
+        setError(tr('Allow microphone & speech access in Settings to talk to Pinch.'));
         return;
       }
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       ExpoSpeechRecognitionModule.start({
-        lang: LOCALES[useApp.getState().voiceLang],
+        lang: LOCALES[useApp.getState().lang],
         interimResults: true,
         continuous: false,
         addsPunctuation: true,
         contextualStrings: ['groceries', 'offers', 'promotions', 'deals', 'discount', 'near me', 'restaurants', 'buy one get one'],
       });
     } catch {
-      setError('Voice is unavailable on this device.');
+      setError(tr('Voice is unavailable on this device.'));
     }
   }, []);
 
