@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import postgres, { type Sql, type TransactionSql } from "postgres";
 
 type Q = Sql | TransactionSql;
-import type { AuthProvider, Category, Community, Report, ReportReason, Vote, Device, Geo, Offer, SocialAccount, User, UserData } from "../types.js";
+import type { EventCount, EventKind, OfferEvent, AuthProvider, Category, Community, Report, ReportReason, Vote, Device, Geo, Offer, SocialAccount, User, UserData } from "../types.js";
 import { isExpiredOffer, type NewUser, type Repo, type ScanEntry, REPORTS_TO_HIDE } from "./repo.js";
 
 const MIGRATIONS = join(dirname(fileURLToPath(import.meta.url)), "migrations");
@@ -331,6 +331,23 @@ export class PgRepo implements Repo {
         select count(distinct case when r.voter like 'user:%' or r.net is null then r.voter else 'net:' || r.net end)
         from offer_reports r where r.offer_id = ids.offer_id) >= ${REPORTS_TO_HIDE})`;
     return new Set(rows.map((r) => r.offer_id));
+  }
+
+  // Events
+
+  async addEvent(e: OfferEvent) {
+    await this.sql`
+      insert into offer_events (offer_id, kind, actor, day, store, title)
+      values (${e.offerId}, ${e.kind}, ${e.actor}, ${e.day}, ${e.store}, ${e.title})
+      on conflict do nothing`;
+  }
+
+  async storeEvents(store: string, since: string): Promise<EventCount[]> {
+    const rows = await this.sql<{ offer_id: string; title: string; kind: EventKind; day: string; n: number }[]>`
+      select offer_id, max(title) as title, kind, day::text as day, count(*)::int as n
+      from offer_events where store = ${store} and day >= ${since}
+      group by offer_id, kind, day`;
+    return rows.map((r) => ({ offerId: r.offer_id, title: r.title, kind: r.kind, day: r.day, n: r.n }));
   }
 
   // Shares

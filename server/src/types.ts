@@ -220,3 +220,10 @@ export type User = {
 export const REPORT_REASONS = ["wrong", "ended", "scam", "offensive", "other"] as const;
 export type ReportReason = (typeof REPORT_REASONS)[number];
 export type Report = { offerId: string; reasons: ReportReason[]; reporters: number; notes: string[]; lastAt: string; hidden: boolean };
+
+export const EVENTS = ["view", "save", "directions"] as const;
+export type EventKind = (typeof EVENTS)[number];
+export type OfferEvent = { offerId: string; kind: EventKind; actor: string; day: string; store: string; title: string };
+export type EventCount = { offerId: string; title: string; kind: EventKind; day: string; n: number };
+type Counts = Record<EventKind, number>;
+export type StoreStats = { totals: Counts; days: (Counts & { day: string })[]; deals: (Counts & { offerId: string; title: string })[] };

@@ -125,6 +125,18 @@ Many deals need a particular bank's card. Pinch records which (from web search, 
 
 Share cards show both scripts. On WhatsApp, writing in Sinhala or Tamil (or sending *සිංහල*, *தமிழ்*, *english*) switches the replies; commands such as *watch* stay in English, and deal titles stay as the shop wrote them. Common search words are understood even without an AI key. In the app, the language is picked on the first screen or in Settings. It changes every screen, reminders and voice search; voice works only where the phone's recogniser supports it. Server push alerts and error messages are still English. Have native readers check `app/src/lib/strings.ts` and `server/src/whatsapp/messages.ts`. `npm run check:strings` (in `app/`) fails if a string lacks a translation.
 
+## Business dashboard
+
+Shops see how shoppers used their deals over the last 30 days: views, saves and direction taps, per day and per deal. Only totals; each phone counts once per deal per day. You make each shop's private link and send it to them:
+
+```bash
+curl -X POST https://YOUR_DOMAIN/v1/admin/business-link \
+  -H "Authorization: Bearer $ADMIN_TOKEN" -H "content-type: application/json" \
+  -d '{"store":"Keells"}'
+```
+
+Check who is asking before you send a link. Shops are matched by name, so two shops with the same name share numbers, and every branch of a chain is counted together. Changing `ADMIN_TOKEN` cancels all links. Views from the web share page and WhatsApp aren't counted yet.
+
 ## Trust and store requirements
 
 - **Report this deal:** three different people hide a deal until a moderator restores it (`/v1/admin/reports`, with `ADMIN_TOKEN`).

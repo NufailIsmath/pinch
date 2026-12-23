@@ -5,6 +5,7 @@ import { logger } from "hono/logger";
 import { config } from "./config.js";
 import { pages } from "./pages.js";
 import { startHunter } from "./jobs/hunter.js";
+import { business } from "./business/routes.js";
 import { auth } from "./auth/routes.js";
 import { api } from "./routes.js";
 import { store } from "./store.js";
@@ -20,6 +21,7 @@ app.route("/", api);
 app.route("/", auth);
 app.route("/", social);
 app.route("/", share);
+app.route("/", business);
 app.route("/", whatsapp);
 app.route("/", pages);
 

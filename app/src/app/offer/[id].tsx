@@ -31,6 +31,7 @@ import { useApp } from '@/store/app';
 import { categoryMeta, radius, sourceLabel, useTheme } from '@/theme';
 
 function openMaps(o: Offer) {
+  api.track(o.id, 'directions', useApp.getState().deviceId);
   const q = encodeURIComponent(o.storeAddress ? `${o.storeName}, ${o.storeAddress}` : o.storeName);
   const ll = o.lat != null && o.lng != null ? `${o.lat},${o.lng}` : null;
   const url = Platform.OS === 'ios' ? `maps://?q=${q}${ll ? `&ll=${ll}` : ''}` : ll ? `geo:${ll}?q=${ll}(${q})` : `geo:0,0?q=${q}`;
@@ -116,6 +117,10 @@ export default function OfferDetail() {
     if (offer) return;
     api.offer(id).then(setOffer).catch(() => setFailed(true));
   }, [id, offer]);
+
+  useEffect(() => {
+    api.track(id, 'view', useApp.getState().deviceId);
+  }, [id]);
 
   const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
 

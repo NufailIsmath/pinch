@@ -83,6 +83,9 @@ export const api = {
       body: JSON.stringify({ vote, deviceId }),
       timeoutMs: 15_000,
     }),
+  /** For shops' totals. Fire and forget: it must never get in the shopper's way. */
+  track: (offerId: string, kind: 'view' | 'save' | 'directions', deviceId: string) =>
+    void request<{ ok: true }>(`/v1/offers/${offerId}/event`, { method: 'POST', body: JSON.stringify({ kind, deviceId }) }).catch(() => {}),
   report: (offerId: string, reason: ReportReason, deviceId: string) =>
     request<{ ok: true }>(`/v1/offers/${offerId}/report`, { method: 'POST', body: JSON.stringify({ reason, deviceId }), timeoutMs: 15_000 }),
   /** A public link with a rich preview (WhatsApp, iMessage…) plus ready-made message text. */

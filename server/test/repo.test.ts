@@ -190,6 +190,13 @@ describe.each(backends)("%s store", (_name, make) => {
     expect(d?.prefs?.radiusKm).toBe(2);
     expect(d?.changedAt).toEqual({ watchlist: at, prefs: at });
 
+    const e = { offerId: "o1", kind: "view" as const, actor: "a1", day: "2026-12-20", store: "keells", title: "Rice" };
+    await repo.addEvent(e);
+    await repo.addEvent(e); // the same phone again that day
+    await repo.addEvent({ ...e, actor: "a2" });
+    await repo.addEvent({ ...e, day: "2026-11-01" });
+    expect(await repo.storeEvents("keells", "2026-12-01")).toEqual([{ offerId: "o1", title: "Rice", kind: "view", day: "2026-12-20", n: 2 }]);
+
     await repo.createSession("hash-1", u.id, new Date(Date.now() + 60_000));
     await repo.createSession("hash-old", u.id, new Date(Date.now() - 1000));
     expect((await repo.sessionUser("hash-1"))?.id).toBe(u.id);

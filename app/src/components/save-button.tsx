@@ -2,6 +2,7 @@ import { tr } from '@/lib/i18n';
 import * as Haptics from 'expo-haptics';
 import { useEffect } from 'react';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring } from 'react-native-reanimated';
+import { api } from '@/lib/api';
 import { cancelReminder, scheduleExpiryReminder } from '@/hooks/use-sync';
 import type { Offer } from '@/lib/types';
 import { useApp, useIsSaved } from '@/store/app';
@@ -27,6 +28,7 @@ export function SaveButton({ offer, size = 36, floating = false }: { offer: Offe
     const existing = useApp.getState().saved[offer.id]?.reminderId;
     const nowSaved = toggle(offer);
     void Haptics.impactAsync(nowSaved ? Haptics.ImpactFeedbackStyle.Medium : Haptics.ImpactFeedbackStyle.Light);
+    if (nowSaved) api.track(offer.id, 'save', useApp.getState().deviceId);
     if (nowSaved && useApp.getState().expiryReminders) {
       setReminderId(offer.id, await scheduleExpiryReminder(offer.title, offer.storeName, offer.validUntil, offer.id));
     } else if (!nowSaved) {

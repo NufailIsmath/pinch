@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { distanceKm } from "../lib/geo.js";
 import { countsAs, REPORTS_TO_HIDE } from "./repo.js";
-import type { AuthProvider, Category, Community, Report, ReportReason, Vote, Device, Geo, Offer, SocialAccount, User, UserData } from "../types.js";
+import type { EventCount, OfferEvent, AuthProvider, Category, Community, Report, ReportReason, Vote, Device, Geo, Offer, SocialAccount, User, UserData } from "../types.js";
 import { emptyUserData, isExpiredOffer, newDevice, type NewUser, type Repo, type ScanEntry } from "./repo.js";
 
 type Data = {
@@ -16,6 +16,7 @@ type Data = {
   /** offerId -> voter -> answer */
   votes: Record<string, Record<string, { vote: Vote; at: string; net?: string | null }>>;
   shares: Record<string, { offer: Offer; at: string }>;
+  events: Record<string, OfferEvent>;
   reports: Record<string, Record<string, { reason: ReportReason; note: string | null; net: string | null; at: string }>>;
   moderation: Record<string, boolean>;
 };
@@ -25,7 +26,7 @@ const clone = <T>(v: T): T => structuredClone(v);
 /** A JSON file on disk. Fine for one server and for trying Pinch out; use Postgres beyond that. */
 export class MemoryRepo implements Repo {
   readonly kind = "memory" as const;
-  private data: Data = { devices: {}, offerCache: {}, social: {}, users: {}, sessions: {}, votes: {}, shares: {}, reports: {}, moderation: {} };
+  private data: Data = { devices: {}, offerCache: {}, social: {}, users: {}, sessions: {}, votes: {}, shares: {}, reports: {}, moderation: {}, events: {} };
   private file: string | null;
   private timer: NodeJS.Timeout | null = null;
 
@@ -230,6 +231,30 @@ export class MemoryRepo implements Repo {
 
   async hiddenOffers(offerIds: string[]) {
     return new Set(offerIds.filter((id) => this.isHidden(id)));
+  }
+
+  // Events
+
+  async addEvent(e: OfferEvent) {
+    const key = `${e.offerId}|${e.kind}|${e.actor}|${e.day}`;
+    if (this.data.events[key]) return;
+    this.data.events[key] = e;
+    // Keep the file from growing for ever: the dashboard only looks back 30 days.
+    const old = new Date(Date.now() - 40 * 86_400_000).toISOString().slice(0, 10);
+    for (const [k, v] of Object.entries(this.data.events)) if (v.day < old) delete this.data.events[k];
+    this.persist();
+  }
+
+  async storeEvents(store: string, since: string): Promise<EventCount[]> {
+    const counts = new Map<string, EventCount>();
+    for (const e of Object.values(this.data.events)) {
+      if (e.store !== store || e.day < since) continue;
+      const key = `${e.offerId}|${e.kind}|${e.day}`;
+      const row = counts.get(key) ?? { offerId: e.offerId, title: e.title, kind: e.kind, day: e.day, n: 0 };
+      row.n++;
+      counts.set(key, row);
+    }
+    return [...counts.values()];
   }
 
   // Shares

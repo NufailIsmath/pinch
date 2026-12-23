@@ -22,6 +22,7 @@ pages.get("/privacy", (c) =>
 <li><b>Watchlist, preferences and notification token:</b> to send the alerts you asked for.</li>
 <li><b>Account (optional):</b> if you sign in with Apple or Google, your email, name and saved deals.</li>
 <li><b>WhatsApp (optional):</b> if you message us, your number, location and watchlist.</li>
+<li><b>Deal activity:</b> that a deal was viewed, saved or its directions opened, so shops can see totals. Shops never see who.</li>
 <li><b>Feedback and reports:</b> your answer about a deal, with a scrambled (keyed hash) form of your network address to limit abuse.</li>
 </ul>
 <h2>Who else processes it</h2>

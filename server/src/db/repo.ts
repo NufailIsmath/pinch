@@ -1,4 +1,4 @@
-import type { AuthProvider, Category, Community, Report, ReportReason, Vote, Device, Geo, Offer, SocialAccount, User, UserData } from "../types.js";
+import type { EventCount, OfferEvent, AuthProvider, Category, Community, Report, ReportReason, Vote, Device, Geo, Offer, SocialAccount, User, UserData } from "../types.js";
 
 export type ScanEntry = { offers: Offer[]; fetchedAt: number };
 
@@ -46,6 +46,11 @@ export interface Repo {
   reports(): Promise<Report[]>;
   moderate(offerId: string, hidden: boolean): Promise<void>;
   hiddenOffers(offerIds: string[]): Promise<Set<string>>;
+
+  // What shoppers did with deals. Counted once per actor, deal and day.
+  addEvent(e: OfferEvent): Promise<void>;
+  /** Counts for one shop (see storeKey) from `since` (YYYY-MM-DD) on. */
+  storeEvents(store: string, since: string): Promise<EventCount[]>;
 
   // Shared links keep a copy of the offer, so they work after it leaves the cache
   putShare(offer: Offer): Promise<void>;
