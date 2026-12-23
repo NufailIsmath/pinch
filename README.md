@@ -117,6 +117,10 @@ Setup, in [Meta for Developers](https://developers.facebook.com/):
 3. Set `WHATSAPP_TOKEN` (a permanent System User token), `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_VERIFY_TOKEN` and `WHATSAPP_APP_SECRET` (defaults to `META_APP_SECRET`).
 4. For alerts after 24 hours, create a template whose body has `{{1}}` (the deal) and `{{2}}` (the link), for example "New on your Pinch watchlist: {{1}}. See it here: {{2}} Reply STOP to end alerts." Once approved, set `WHATSAPP_ALERT_TEMPLATE` to its name (and `WHATSAPP_TEMPLATE_LANG`, default `en`).
 
+## Hosting
+
+[`deploy/`](deploy/README.md) has a one-command setup for an EC2 instance: nginx with HTTPS and load balancing, several API copies, a background worker and Postgres.
+
 ## Getting started
 
 ### 1. Run the API
@@ -184,6 +188,8 @@ Sign-in is optional. Until it is set up, the Settings screen says so and everyth
 | `SOCIAL_CRON` / `SOCIAL_POLL_MINUTES` | `*/20 * * * *` / `60` | How often followed accounts are checked |
 | `SOCIAL_MAX_POST_AGE_DAYS` | `21` | Ignore older posts |
 | `TOKEN_SECRET` | the Meta app secret | Key for encrypting stored Page tokens and hashing voters' networks |
+| `RUN_JOBS` | `true` | Set `false` on all but one copy, so the deal hunter runs once |
+| `LOG_REQUESTS` | `true` | Set `false` to stop logging request lines, which include coordinates |
 | `TRUST_PROXY` | `false` | Set `true` behind a load balancer or proxy so the client address is read from the last `X-Forwarded-For` entry. Leave it off otherwise, since anyone can send that header |
 | `ADMIN_TOKEN` | empty | Bearer token for `/v1/social/accounts` |
 

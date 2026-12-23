@@ -12,7 +12,8 @@ import { share } from "./share/routes.js";
 import { whatsapp } from "./whatsapp/routes.js";
 
 const app = new Hono();
-app.use("*", logger());
+// Request lines include query strings (a shopper's coordinates), so production turns this off.
+if (process.env.LOG_REQUESTS !== "false") app.use("*", logger());
 app.use("*", cors());
 app.route("/", api);
 app.route("/", auth);
@@ -26,7 +27,8 @@ console.log(`[db] ${store.kind === "postgres" ? "Postgres" : `local file in ${co
 const server = serve({ fetch: app.fetch, port: config.port, hostname: "0.0.0.0" }, (info) => {
   console.log(`Pinch API on http://localhost:${info.port} (${config.aiEnabled ? `live discovery via ${config.aiProvider === "gemini" ? `Gemini (${config.gemini.model})` : `Claude (${config.model})`}` : "demo mode — set GEMINI_API_KEY or ANTHROPIC_API_KEY for live discovery"})`);
 });
-startHunter();
+// With several copies of the server, exactly one should run the scheduled jobs.
+if (process.env.RUN_JOBS !== "false") startHunter();
 
 for (const sig of ["SIGINT", "SIGTERM"] as const) {
   process.once(sig, () => {
