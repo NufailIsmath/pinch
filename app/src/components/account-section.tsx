@@ -35,7 +35,7 @@ function SignedOut() {
     try {
       await (p === 'apple' ? signInWithApple() : signInWithGoogle());
     } catch (e) {
-      if (!(e instanceof SignInCancelled)) Alert.alert(tr('Could not sign in'), (e as Error).message);
+      if (!(e instanceof SignInCancelled)) Alert.alert(tr('Could not sign in'), tr((e as Error).message));
     } finally {
       setBusy(null);
     }
@@ -126,7 +126,7 @@ function EmailSignIn({ disabled }: { disabled: boolean }) {
         await verifyEmailCode(email, code);
       }
     } catch (e) {
-      Alert.alert(tr('Could not sign in'), (e as Error).message);
+      Alert.alert(tr('Could not sign in'), tr((e as Error).message));
     } finally {
       setBusy(false);
     }

@@ -147,24 +147,34 @@ function relocate(offers: Offer[], geo: Geo): Offer[] {
 /** Without AI there is nothing slow to do: sample data (or none) is made on the spot. */
 const inline = (wait?: boolean) => wait || !config.aiEnabled;
 
+export type SearchOptions = {
+  wait?: boolean;
+  queue?: boolean;
+  /** Asked before a new search is queued for someone waiting on the API. */
+  mayScan?: (key: string) => Promise<boolean>;
+};
+
 /**
  * The cached search for an area, refreshed when stale. Web searching takes a while, so
  * API requests queue it for the worker and answer with what is there (`wait: false`).
  */
-async function webOffers(geo: Geo, category: Category, radiusKm: number, opts: { wait?: boolean; queue?: boolean; keywords?: string[] } = {}) {
+async function webOffers(geo: Geo, category: Category, radiusKm: number, opts: SearchOptions & { keywords?: string[] } = {}) {
   const cell = cellKey(geo);
   const name = scanName(category, opts.keywords);
   const cached = await store.getScan(cell, name);
   if (cached && isFresh(cached)) return { offers: cached.offers, pending: false };
   if (inline(opts.wait)) return { offers: await refresh(geo, category, radiusKm, opts.keywords), pending: false };
-  if (opts.queue !== false) await queueScan(`${cell}|${name}`, { geo, category, radiusKm, keywords: opts.keywords });
+  const key = `${cell}|${name}`;
+  // Over its allowance, a caller gets what is cached and nothing new is searched.
+  if (opts.queue !== false && opts.mayScan && !(await opts.mayScan(key))) return { offers: cached?.offers ?? [], pending: false };
+  if (opts.queue !== false) await queueScan(key, { geo, category, radiusKm, keywords: opts.keywords });
   return { offers: cached?.offers ?? [], pending: !cached };
 }
 
 export type Found = { offers: Offer[]; pending: boolean };
 
 /** Offers for an area + category. `pending`: a first search is still running, ask again shortly. */
-export async function findOffers(geo: Geo, category: Category, radiusKm: number, opts: { wait?: boolean } = {}): Promise<Found> {
+export async function findOffers(geo: Geo, category: Category, radiusKm: number, opts: SearchOptions = {}): Promise<Found> {
   const web = await webOffers(geo, category, radiusKm, opts);
   // Posts read straight from stores' Instagram / Facebook win over the same deal found on the web.
   const merged = relocate(dedupeSimilar([...(await socialOffersNear(geo, category, radiusKm)), ...web.offers]), geo);
@@ -200,7 +210,7 @@ export function applyIntent(offers: Offer[], intent: Intent): Offer[] {
  * Fulfil an assistant request: cached category feeds + a focused hunt for the keywords.
  * `queue: false` only reads, for the app checking back on a search it already asked for.
  */
-export async function searchByIntent(geo: Geo, intent: Intent, opts: { wait?: boolean; queue?: boolean } = {}): Promise<Found> {
+export async function searchByIntent(geo: Geo, intent: Intent, opts: SearchOptions = {}): Promise<Found> {
   const radius = Math.min(Math.max(intent.radiusKm, 0.5), 50);
   const tasks: Promise<Found>[] = intent.categories.map((c) => findOffers(geo, c, radius, opts));
   if (intent.keywords.length && config.aiEnabled) {

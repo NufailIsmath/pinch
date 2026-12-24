@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { z } from "zod";
 import { parseIntent } from "./ai/intent.js";
@@ -22,6 +22,23 @@ export const api = new Hono<OptionalAuthEnv>();
 
 /** A ceiling on the AI behind the assistant, whatever the plan. */
 const assistantLimit = rateLimiter("assistant", 120, 3_600_000);
+
+/**
+ * New area searches cost AI calls, and anyone can send coordinates, so each network
+ * may start only so many an hour. Asking again for one it already started is free.
+ */
+const scanLimit = rateLimiter("scan", 60, 3_600_000);
+const scansFor = (c: Context) => {
+  const net = netHash(c);
+  if (!net) return undefined;
+  return async (key: string) => {
+    const mark = `scan-asked:${net}:${key}`;
+    if (await store.count(mark, 3_600_000, 0)) return true;
+    if (!(await scanLimit(net))) return false;
+    await store.count(mark, 3_600_000);
+    return true;
+  };
+};
 
 // WhatsApp chats are devices too, keyed by phone number: the public device API must never reach them.
 api.use(
@@ -47,7 +64,7 @@ api.post("/v1/assistant", optionalAuth, async (c) => {
   if (!(await assistantLimit(net ?? who))) throw fail(429, "too many searches, try again later");
   if (!unlimited(user) && !(await takeSearch(who, user ? null : net))) throw fail(402, "You've used today's free searches.", "search_limit");
   const intent = await parseIntent(withEnglish(text), radiusKm, localCurrency(location));
-  const found = await searchByIntent(location, intent);
+  const found = await searchByIntent(location, intent, { mayScan: scansFor(c) });
   const reply =
     found.offers.length === 0 && !found.pending
       ? `${intent.reply} Nothing live yet — I'll keep watching and ping you.`
@@ -74,7 +91,8 @@ api.get("/v1/feed", async (c) => {
   const cats = requested.map((x) => CategorySchema.safeParse(x)).filter((r) => r.success).map((r) => r.data as Category);
   const categories: Category[] = cats.length ? cats : ["restaurants", "groceries", "cafes", "fashion"];
 
-  const settled = await Promise.allSettled(categories.map((cat) => findOffers(geo.data, cat, radiusKm)));
+  const mayScan = scansFor(c);
+  const settled = await Promise.allSettled(categories.map((cat) => findOffers(geo.data, cat, radiusKm, { mayScan })));
   const found = settled.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
   const offers = found
     .flatMap((r) => r.offers)

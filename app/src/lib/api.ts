@@ -1,4 +1,5 @@
 import Constants from 'expo-constants';
+import { tr } from './i18n';
 import type { Plan } from './plan';
 import { accessToken } from './session';
 import type { Account, AccountData, Alert, Category, Community, Geo, Intent, Offer, ReportReason, SyncField, Vote, WatchItem } from './types';
@@ -42,7 +43,8 @@ async function request<T>(path: string, init?: RequestInit & { timeoutMs?: numbe
     });
     if (!res.ok) {
       const body = await res.json().then((b: { error?: string; code?: string }) => b).catch(() => null);
-      throw new ApiError(res.status, body?.error ?? `Request failed (${res.status})`, body?.code);
+      // The server writes English; its messages that people see have translations.
+      throw new ApiError(res.status, body?.error ? tr(body.error) : tr('Request failed ({status})', { status: res.status }), body?.code);
     }
     return (await res.json()) as T;
   } finally {

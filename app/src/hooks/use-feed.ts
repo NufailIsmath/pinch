@@ -1,3 +1,4 @@
+import { tr } from '@/lib/i18n';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { rememberOffers } from '@/lib/offer-cache';
@@ -29,7 +30,7 @@ export function useFeed(location: Geo | null, categories: Category[], radiusKm: 
         if (id !== req.current) return;
       }
     } catch {
-      if (id === req.current) setError("Couldn't reach Pinch. Pull to retry.");
+      if (id === req.current) setError(tr("Couldn't reach Pinch. Pull to retry."));
     } finally {
       if (id === req.current) setLoading(false);
     }

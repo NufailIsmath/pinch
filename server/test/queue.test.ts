@@ -21,4 +21,15 @@ describe("web search with AI on", () => {
     expect((await store.claimJob())?.kind).toBe("scan");
     expect(await store.claimJob()).toBeUndefined(); // asked twice, queued once
   });
+
+  it("lets one network start only so many searches an hour", async () => {
+    vi.stubEnv("TRUST_PROXY", "true");
+    const feed = async (lat: number, ip = "203.0.113.7") =>
+      (await (await api.request(`/v1/feed?lat=${lat}&lng=80&countryCode=LK&categories=groceries`, { headers: { "x-forwarded-for": ip } })).json()) as { pending: boolean };
+    for (let i = 0; i < 60; i++) expect((await feed(6 + i / 10)).pending).toBe(true);
+    expect((await feed(20)).pending).toBe(false);
+    expect((await feed(20)).pending).toBe(false); // refused stays refused
+    expect((await feed(6)).pending).toBe(true); // one it already started
+    expect((await feed(20, "198.51.100.1")).pending).toBe(true); // someone else
+  });
 });

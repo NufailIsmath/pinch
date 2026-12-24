@@ -39,7 +39,7 @@ export function useVoice(onFinal: (text: string) => void) {
   useSpeechRecognitionEvent('error', (e) => {
     setListening(false);
     if (e.error === 'language-not-supported') setError(tr("This phone can't recognise that language. Type instead, or change it in Settings."));
-    else if (e.error !== 'aborted' && e.error !== 'no-speech') setError(e.message || tr('Voice is unavailable right now'));
+    else if (e.error !== 'aborted' && e.error !== 'no-speech') setError(tr('Voice is unavailable right now'));
   });
 
   const start = useCallback(async () => {

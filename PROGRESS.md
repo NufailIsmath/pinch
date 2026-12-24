@@ -60,12 +60,14 @@ Last audit: 2026-12-23.
 - [x] `/delete-account` web page for Google Play; store listing, review notes and privacy answers in `docs/store-listing.md`
 - [x] Android `launchMode` `singleTop`; iOS export-encryption answer set
 - [x] Fixes from an independent review of sign-in and billing: saved deals could be lost on a first sign-in, a restore after account deletion lost Pro, an offline launch signed people out, and seven smaller ones
+- [x] Error messages people see are in Sinhala and Tamil (translated in the app)
+- [x] One network can start at most 60 new area searches an hour; repeats are free
 - The sign-in prompt for guests was already on the Saved tab
 
 ## Not built
 
-- [ ] Server error messages in Sinhala and Tamil
-- [ ] A cap on how many new area searches one network can start (they cost AI calls; they now run after chats and alerts)
+- [ ] Reading WhatsApp voice notes and photos (optional; adds AI cost and needs a real WhatsApp number to test)
+- [ ] A cap on areas the hourly sweep searches: a script registering many fake phones could still add AI cost there
 
 ## Check on devices
 
