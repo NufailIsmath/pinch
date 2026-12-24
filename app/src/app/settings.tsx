@@ -96,7 +96,8 @@ export default function Settings() {
           </Tap>
         ))}
       </View>
-      <Text variant="caption" tone="tertiary" style={{ textAlign: 'center' }}>{API_URL}</Text>
+      {/* Which server this build talks to: for testing, not for shoppers. */}
+      {__DEV__ ? <Text variant="caption" tone="tertiary" style={{ textAlign: 'center' }}>{API_URL}</Text> : null}
     </ScrollView>
   );
 }

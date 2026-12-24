@@ -23,7 +23,12 @@ type Messages = {
   onNow: string;
   yourCard: (banks: string) => string;
   card: (banks: string) => string;
+  code: (code: string) => string;
+  /** `days` left; past two weeks the date is clearer. */
+  ends: (days: number, date: string) => string;
 };
+
+const day = (date: string, locale: string) => new Date(`${date}T12:00:00`).toLocaleDateString(locale, { day: "numeric", month: "short" });
 
 export const MESSAGES: Record<Lang, Messages> = {
   en: {
@@ -58,6 +63,8 @@ export const MESSAGES: Record<Lang, Messages> = {
     onNow: "On right now:",
     yourCard: (b) => `your ${b} card`,
     card: (b) => `${b} card`,
+    code: (c) => `code ${c}`,
+    ends: (d, date) => (d < 0 ? "Ended" : d === 0 ? "Ends today" : d === 1 ? "Ends tomorrow" : d <= 14 ? `Ends in ${d} days` : `Until ${day(date, "en-GB")}`),
   },
   si: {
     help: `*pinch.* ඔබ අසල ඇති දීමනා සොයා දෙයි.
@@ -90,6 +97,8 @@ export const MESSAGES: Record<Lang, Messages> = {
     onNow: "දැනට ඇති දීමනා:",
     yourCard: (b) => `ඔබේ ${b} කාඩ්පතට`,
     card: (b) => `${b} කාඩ්පතට`,
+    code: (c) => `කේතය ${c}`,
+    ends: (d, date) => (d < 0 ? "අවසන්" : d === 0 ? "අද අවසන්" : d === 1 ? "හෙට අවසන්" : d <= 14 ? `තව දින ${d} යි` : `${day(date, "si-LK")} දක්වා`),
   },
   ta: {
     help: `*pinch.* உங்களுக்கு அருகிலுள்ள சலுகைகளைக் கண்டுபிடிக்கும்.
@@ -122,5 +131,7 @@ export const MESSAGES: Record<Lang, Messages> = {
     onNow: "இப்போது உள்ள சலுகைகள்:",
     yourCard: (b) => `உங்கள் ${b} அட்டைக்கு`,
     card: (b) => `${b} அட்டைக்கு`,
+    code: (c) => `குறியீடு ${c}`,
+    ends: (d, date) => (d < 0 ? "முடிந்தது" : d === 0 ? "இன்று முடிகிறது" : d === 1 ? "நாளை முடிகிறது" : d <= 14 ? `இன்னும் ${d} நாட்கள்` : `${day(date, "ta-LK")} வரை`),
   },
 };

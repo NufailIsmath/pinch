@@ -37,7 +37,7 @@ export const dashboardBody = `
   <div class="axis"><span id="from"></span><span id="to"></span></div>
   <h2>By deal</h2>
   <table><thead><tr><th>Deal</th><th>Views</th><th>Saves</th><th>Directions</th></tr></thead><tbody id="rows"></tbody></table>
-  <small>Last 30 days, in the Pinch app. Each phone counts once per deal per day. Days are in UTC.</small>
+  <small>Last 30 days, in the Pinch app and on shared links. Each phone or network counts once per deal per day. Days are in UTC.</small>
 </div>
 <script>
 (async () => {

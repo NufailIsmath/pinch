@@ -70,6 +70,7 @@ describe("whatsapp webhook", () => {
     expect(sent[0].to).toBe(PHONE);
     expect(sent[0].text!.body).toMatch(/https:\/\/api\.pinch\.test\/o\/\S+/);
     expect(sent[0].text!.body).toContain("Rs"); // local money from the +94 number
+    expect(sent[0].text!.body).toMatch(/Ends |Until /);
   });
 
   it("handles a redelivered message once", async () => {

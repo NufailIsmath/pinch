@@ -7,7 +7,7 @@ import { takeSearch } from "../billing/plan.js";
 import { newId } from "../lib/id.js";
 import { rateLimiter } from "../lib/net.js";
 import { cardKey, usesCard } from "../lib/cards.js";
-import { endsLabel } from "../share/card.js";
+import { daysLeftOf } from "../share/card.js";
 import { shareUrl } from "../share/routes.js";
 import { offersFor, searchByIntent } from "../sources/offers.js";
 import { store } from "../store.js";
@@ -43,7 +43,8 @@ const limit = rateLimiter("whatsapp", 40, 3_600_000);
 
 function line(o: Offer, i: number, mine: string[], m: (typeof MESSAGES)["en"]) {
   const card = o.cards?.length ? (usesCard(o, mine) ? m.yourCard : m.card)(o.cards.join(" / ")) : null;
-  const bits = [card, o.distanceKm != null ? `${o.distanceKm} km` : null, o.promoCode ? `code ${o.promoCode}` : null, endsLabel(o)].filter(Boolean);
+  const days = daysLeftOf(o);
+  const bits = [card, o.distanceKm != null ? `${o.distanceKm} km` : null, o.promoCode ? m.code(o.promoCode) : null, days == null ? null : m.ends(days, o.validUntil!)].filter(Boolean);
   return `${i + 1}. *${o.discountText}* at ${o.storeName}\n${o.title}${bits.length ? `\n_${bits.join(" · ")}_` : ""}\n${shareUrl(o.id)}`;
 }
 

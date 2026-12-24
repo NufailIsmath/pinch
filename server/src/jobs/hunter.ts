@@ -21,7 +21,8 @@ export function watchMatches(item: WatchItem, offer: Offer): boolean {
     case "store":
       return offer.storeName.toLowerCase().includes(item.label.toLowerCase());
     default:
-      return matchesKeywords(offer, [item.label]);
+      // "groceries" typed as a product means the whole category.
+      return offer.category === item.label.trim().toLowerCase() || matchesKeywords(offer, [item.label]);
   }
 }
 

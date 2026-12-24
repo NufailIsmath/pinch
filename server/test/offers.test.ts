@@ -87,3 +87,12 @@ describe("local currency", () => {
     expect(heuristicIntent("dinner under $20", 5).maxPrice).toBe(20);
   });
 });
+
+describe("watching a category by name", () => {
+  it("matches the whole category, whichever kind it was added as", async () => {
+    const { watchMatches } = await import("../src/jobs/hunter.js");
+    const o = { category: "groceries", title: "Fresh milk", storeName: "Keells", tags: [], description: null } as never;
+    expect(watchMatches({ id: "w", kind: "product", label: "Groceries" }, o)).toBe(true);
+    expect(watchMatches({ id: "w", kind: "product", label: "pizza" }, o)).toBe(false);
+  });
+});
