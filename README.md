@@ -64,11 +64,11 @@ pinch/
 - **Area cache** (`server/src/sources/offers.ts`): users within about 5 km share results. Cached results are served instantly. A new or stale area is queued for the worker, and the app checks back until the results are in, so no request waits on a web search.
 - **Worker** (`server/src/jobs/`): the only process that searches the web, reads shops' posts and answers WhatsApp. The API queues jobs in the database, and rate limits and daily quotas are counted there too, so any number of API copies behave as one.
 - **Hunter** (`server/src/jobs/hunter.ts`): on a cron schedule it refreshes every active area, matches each device's watchlist and sends push notifications.
-- **AI providers**: Claude (`ANTHROPIC_API_KEY`) or Gemini (`GEMINI_API_KEY`, free tier works). The same three jobs run on either one: understanding requests, live discovery, and reading social posts.
+- **AI providers**: Claude (`ANTHROPIC_API_KEY`) or Gemini (`GEMINI_API_KEY`; finding deals needs billing turned on, because a new free-tier key is refused Google Search). The same three jobs run on either one: understanding requests, live discovery, and reading social posts.
   - **Discovery.** Gemini uses Google Search grounding. Answers that weren't grounded in a search are thrown away, and links the model can't back up are replaced by the page Google returned.
   - **Request limits.** Every Gemini call goes through one queue that stays under `GEMINI_RPM` and waits out 429s. When the free daily quota runs out, Pinch keeps serving cached offers and uses its built-in keyword matcher until the quota resets.
   - **Free-tier privacy.** Google may use free-tier prompts and responses to improve its products, so switch to a paid key before handling real users' data.
-  - **Tip.** On the free tier, `SCAN_CRON="17 */6 * * *"` and fewer default categories make the daily quota go further.
+  - **Tip.** To spend less, `SCAN_CRON="17 */6 * * *"` and fewer default categories mean fewer searches.
 - **Storage** (`server/src/db/`): with `DATABASE_URL` set, everything lives in Postgres + PostGIS, so "offers near me" is an indexed `ST_DWithin` query and several API servers can share one database. Migrations run at startup. Without it, the server keeps a JSON file in `DATA_DIR`, which is fine for trying Pinch out on one machine.
 - **Accounts** (`server/src/auth/`): Supabase Auth signs people in; the server checks Supabase's token itself (shared secret or published keys) without calling Supabase on each request. Browsing needs no account and creates no session. Sync is per field: preferences use last-writer-wins, and lists (saved, watchlist, used) use a three-way merge on the phone. A signed-in phone's deal alerts follow the account's watchlist.
 - **Demo mode**: with no AI key set, the server returns realistic generated offers around any location, so the whole app can be tried immediately.
@@ -227,10 +227,10 @@ Set up the server and the app together: limits without store keys in the app wou
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `GEMINI_API_KEY` | empty | Live discovery with Google Gemini (free tier works) |
+| `GEMINI_API_KEY` | empty | Live discovery with Google Gemini (needs billing turned on for Google Search) |
 | `ANTHROPIC_API_KEY` | empty | Live discovery with Claude |
 | `AI_PROVIDER` | whichever key is set (Claude if both) | `gemini` or `anthropic` |
-| `GEMINI_MODEL` / `GEMINI_RPM` | `gemini-flash-latest` / `8` | Gemini model, and a requests-per-minute cap to stay inside the free tier |
+| `GEMINI_MODEL` / `GEMINI_RPM` | `gemini-flash-latest` / `8` | Gemini model, and a requests-per-minute cap to stay inside your limits |
 | `DATABASE_URL` | empty | Postgres + PostGIS; without it data is kept in `DATA_DIR` |
 | `DATA_DIR` | `./data` | Where the JSON store lives when there's no database |
 | `SUPABASE_URL` / `SUPABASE_JWT_SECRET` | empty | Who can sign in; empty turns sign-in off |

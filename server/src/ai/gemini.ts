@@ -7,7 +7,7 @@ import { config } from "../config.js";
  * per-minute and per-day request limits, so every call goes through one queue
  * that spaces requests out and backs off on 429s.
  */
-export const gemini = config.aiProvider === "gemini" ? new GoogleGenAI({ apiKey: config.gemini.apiKey, httpOptions: { timeout: 120_000 } }) : null;
+export const gemini = config.aiProvider === "gemini" ? new GoogleGenAI({ apiKey: config.gemini.apiKey, apiVersion: "v1beta", httpOptions: { timeout: 120_000 } }) : null;
 
 let nextSlot = 0;
 let pausedUntil = 0;
@@ -92,6 +92,8 @@ export async function geminiGenerate(call: Call): Promise<GeminiResult | null> {
       throw err;
     }
   }
+  // Say so: a silent empty result looks like "there are no deals".
+  console.warn(`[gemini] gave up after retries${call.search ? "; if every search is refused, the key's plan may not include Google Search" : ""}`);
   return null;
 }
 
